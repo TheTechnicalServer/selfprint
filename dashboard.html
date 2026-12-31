@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dukaan Dashboard — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<header><h1>🏪 Dukaan Dashboard</h1><p id="shopLine"></p></header>
+<div class="wrap"><div id="demo"></div>
+
+<section class="card" id="loginCard">
+<h2>Dukaan login</h2>
+<label>Email</label><input id="email" type="email" autocomplete="username">
+<label>Password</label><input id="password" type="password" autocomplete="current-password">
+<p><button class="btn" id="loginBtn">Login karo</button></p>
+<p class="small">Account nahi hai? <a href="signup.html"><b>Dukaan account banao</b></a> · Customer ko login nahi karna padta.</p>
+</section>
+
+<section class="card" id="myShopCard" hidden><h2>🔗 Meri dukaan ka customer link</h2>
+<p style="word-break:break-all"><b id="myLink"></b></p>
+<p><a class="btn" id="myPoster">🧾 QR poster</a> <button class="btn dark" id="logoutBtn">Logout</button></p></section>
+<section class="card"><h2>📋 Orders</h2>
+<p><button class="btn dark" id="refreshBtn">🔄 Naye order dekho</button></p>
+<div id="orders"><p class="small">Load ho raha hai…</p></div>
+</section>
+
+<section class="card"><h2>⚙️ Dukaan Settings</h2>
+<label>Dukaan ka naam</label><input id="setShop">
+<div class="row">
+<div><label>B&amp;W rate (₹/page)</label><input id="setBw" type="number" min="0"></div>
+<div><label>Colour rate (₹/page)</label><input id="setColour" type="number" min="0"></div>
+</div>
+<label>UPI ID (paise isi par aayenge)</label><input id="setUpi" placeholder="jaise dukaan@okhdfcbank">
+<p><button class="btn green" id="saveSettings">Settings save karo</button></p>
+<p class="small">Note: Settings is computer/phone me save hoti hain. Customer ke phone par wahi rate/UPI dikhe jo config.js me hai — asli dukaan ke liye config.js me bhi yahi bhar do.</p>
+</section>
+</div><footer><a href="index.html">← SelfPrint home</a> · <a href="poster.html">QR poster</a></footer>
+<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script>
+demoBanner($("demo"));
+const s = settings();
+$("shopLine").textContent = s.shopName;
+$("setShop").value = s.shopName; $("setBw").value = s.rateBw;
+$("setColour").value = s.rateColour; $("setUpi").value = s.upiId;
+$("saveSettings").onclick = () => {
+  localStorage.setItem("selfprint_settings", JSON.stringify({
+    shopName: $("setShop").value.trim(), rateBw: Number($("setBw").value),
+    rateColour: Number($("setColour").value), upiId: $("setUpi").value.trim() }));
+  alert("Settings save ho gayi ✅"); location.reload();
+};
+async function afterLogin() {
+  if (SUPABASE_ON) {
+    let shop = await sbMyShop();
+    if (!shop) {
+      const pending = JSON.parse(localStorage.getItem("selfprint_pending_shop") || "null");
+      if (pending) { shop = await sbCreateShop(pending); localStorage.removeItem("selfprint_pending_shop"); }
+    }
+    if (shop) setCurrentShop(shop);
+  }
+  const shop = currentShop();
+  if (shop) {
+    $("loginCard").hidden = true; $("myShopCard").hidden = false;
+    $("shopLine").textContent = shop.shop_name;
+    $("myLink").textContent = new URL("order.html?shop=" + shop.slug, location.href).href;
+    $("myPoster").href = "poster.html?shop=" + shop.slug;
+  }
+}
+$("logoutBtn").onclick = () => { localStorage.removeItem("selfprint_current_shop"); sessionStorage.removeItem("selfprint_access_token"); location.reload(); };
+$("loginBtn").onclick = async () => {
+  try {
+    if (SUPABASE_ON) await sbLogin($("email").value.trim(), $("password").value);
+    else {
+      const acc = demoAccounts().find(a => a.email === $("email").value.trim().toLowerCase());
+      if (!acc || acc.password_hash !== await sha256($("password").value)) throw new Error("Email/password galat hai");
+      setCurrentShop(acc);
+    }
+    await afterLogin(); load();
+  } catch (e) { alert(e.message); }
+};
+afterLogin();
+
+const statusText = { new: "🆕 Naya", printing: "🖨️ Print ho raha", ready: "✅ Ready", finished: "🏁 Finish (file delete)", cancelled: "❌ Cancel" };
+let current = [];
+async function load() {
+  try {
+    const shop = currentShop();
+    current = SUPABASE_ON ? await sbListOrders()
+      : demoOrders().filter(o => !shop || o.shop_id === shop.slug || o.shop_id === CFG.shopId);
+    $("orders").innerHTML = current.length ? current.map((o, i) => `
+      <div class="order">
+        <span class="badge ${o.status}">${statusText[o.status] || o.status}</span>
+        <b>${esc(o.customer_name || "Customer")}</b> · Number: <b>${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b><br>
+        ${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages} page · ${o.copies} copy · ${o.sides === "double" ? "Double side" : "Single side"} · ${esc(o.paper_size)} · <b>₹${o.amount}</b><br>
+        <span class="small">${(o.file_names || []).map(esc).join(", ")}${o.note ? " · Note: " + esc(o.note) : ""}</span><br>
+        ${o.status !== "finished" ? `
+        <button class="btn dark" onclick="downloadFiles(${i})">⬇️ File kholo / print karo</button>
+        <button class="btn" onclick="setStatus(${i},'printing')">Print ho raha</button>
+        <button class="btn green" onclick="setStatus(${i},'ready')">Ready</button>
+        <button class="btn" style="background:#111827" onclick="finishOrder(${i})">🏁 Finish — file delete karo</button>` :
+        `<span class="small">File delete ho chuki hai, sirf order ki jaankari bachi hai.</span>`}
+      </div>`).join("") : '<p class="small">Abhi koi order nahi hai.</p>';
+  } catch (e) { $("orders").innerHTML = '<p class="demo">' + esc(e.message) + '</p>'; }
+}
+async function persist(o) {
+  if (SUPABASE_ON) await sbUpdateOrder(o.id, { status: o.status, file_paths: o.file_paths, finished_at: o.finished_at || null });
+  else saveDemoOrders(current);
+}
+window.setStatus = async (i, st) => { current[i].status = st; await persist(current[i]); load(); };
+window.finishOrder = async i => {
+  const o = current[i];
+  if (!confirm("Finish karne par customer ki file hamesha ke liye delete ho jayegi. Pakka?")) return;
+  try {
+    if (SUPABASE_ON) await sbDeleteFiles(o.file_paths || []);   // pehle file delete
+    o.file_paths = []; o.file_data = [];                          // demo data bhi saaf
+    o.status = "finished"; o.finished_at = new Date().toISOString();
+    await persist(o); load();
+    alert("🏁 Finish — customer ki file delete ho gayi ✅");
+  } catch (e) { alert("File delete nahi hui, Finish nahi kiya: " + e.message); }
+};
+window.downloadFiles = async i => {
+  const o = current[i];
+  if (SUPABASE_ON) {
+    for (const p of (o.file_paths || [])) window.open(await sbSignedUrl(p), "_blank");
+  } else {
+    (o.file_data || []).forEach((d, j) => {
+      if (!d) return alert("Demo mode me badi file save nahi hoti — Supabase judne par asli file aayegi.");
+      const a = document.createElement("a"); a.href = d; a.download = o.file_names[j]; a.click();
+    });
+  }
+};
+$("refreshBtn").onclick = load;
+load();
+</script></body></html>

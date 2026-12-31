@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Print Order — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<header><h1>🖨️ Print Order</h1><p id="shopLine">File bhejo, counter se print le jao</p></header>
+<div class="wrap"><div id="demo"></div>
+<form class="card" id="orderForm">
+<label>1. PDF ya photo chuno (zyada se zyada 10 file, har file 20 MB tak)</label>
+<input type="file" id="files" accept=".pdf,image/jpeg,image/png,image/webp" multiple required>
+<div id="preview" class="small"></div>
+<label>2. Kul page kitne hain? (PDF ke page gin kar likho)</label>
+<input type="number" id="pages" min="1" max="1000" value="1" required>
+<div class="row">
+<div><label>Rang</label><select id="colour"><option value="bw">B&amp;W (kala-safed)</option><option value="colour">Colour</option></select></div>
+<div><label>Copies</label><input type="number" id="copies" min="1" max="100" value="1"></div>
+<div><label>Side</label><select id="sides"><option value="single">Single side</option><option value="double">Double side (aage-peeche)</option></select></div>
+<div><label>Paper size</label><select id="paper"><option>A4</option><option>A3</option><option>Legal</option></select></div>
+</div>
+<label>Aapka naam (counter par pehchan ke liye)</label>
+<input id="custName" maxlength="60" placeholder="Jaise: Ramesh">
+<label>Dukaan ke liye note (chaaho to)</label>
+<textarea id="note" rows="2" maxlength="300" placeholder="Jaise: page 2 se 5 hi print karna"></textarea>
+<p class="small" id="rateLine"></p>
+<p>Kul dena hai: <span class="total" id="total">₹0</span></p>
+<div id="upiBox"></div>
+<button class="btn" type="submit" id="submitBtn" style="width:100%">✅ Order bhejo</button>
+<p class="small">Order bhejne ke baad counter par apna naam batao. Print ke baad aapki file delete kar di jayegi.</p>
+</form>
+<div class="card" id="done" hidden></div>
+</div><footer><a href="index.html">← SelfPrint home</a></footer>
+<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script>
+demoBanner($("demo"));
+let shopSlug = new URLSearchParams(location.search).get("shop") || CFG.shopId;
+let s = settings();
+(async () => {
+  if (SUPABASE_ON && shopSlug !== CFG.shopId) {
+    const shop = await sbPublicShop(shopSlug);
+    if (shop) { setCurrentShop(shop); s = settings(); $("shopLine").textContent = s.shopName + " — file bhejo, counter se print le jao"; refresh(); }
+  } else if (!SUPABASE_ON) {
+    const acc = demoAccounts().find(a => a.slug === shopSlug);
+    if (acc) { s = { shopName: acc.shop_name, rateBw: acc.rate_bw, rateColour: acc.rate_colour, upiId: acc.upi_id };
+      $("shopLine").textContent = s.shopName + " — file bhejo, counter se print le jao"; refresh(); }
+  }
+})();
+$("shopLine").textContent = s.shopName + " — file bhejo, counter se print le jao";
+function refresh() {
+  const pages = Math.max(1, Number($("pages").value) || 1);
+  const c = calcTotal({ pages, colour: $("colour").value, copies: Math.max(1, Number($("copies").value) || 1), sides: $("sides").value });
+  $("rateLine").textContent = `Rate: B&W ₹${s.rateBw}/page · Colour ₹${s.rateColour}/page · ${c.sheets} sheet × ${$("copies").value} copy`;
+  $("total").textContent = "₹" + c.total;
+  if (s.upiId) {
+    const link = `upi://pay?pa=${encodeURIComponent(s.upiId)}&pn=${encodeURIComponent(s.shopName)}&am=${c.total}&cu=INR`;
+    $("upiBox").innerHTML = `<p><a class="btn green" href="${link}">📱 UPI se ₹${c.total} do</a></p>
+      <p class="small">UPI ID: <b>${esc(s.upiId)}</b> — payment ke baad counter par dikha do.</p>`;
+  } else {
+    $("upiBox").innerHTML = `<div class="demo">⚠️ Dukaan wale ne abhi apna UPI ID set nahi kiya hai (dashboard Settings me set hoga). Paise counter par cash de do.</div>`;
+  }
+  return c;
+}
+["pages","colour","copies","sides"].forEach(id => $(id).addEventListener("input", refresh));
+$("files").addEventListener("change", () => {
+  const fs = [...$("files").files];
+  $("preview").innerHTML = fs.map(f => `📎 ${esc(f.name)} (${(f.size/1048576).toFixed(2)} MB)`).join("<br>");
+});
+refresh();
+
+$("orderForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const fs = [...$("files").files];
+  if (!fs.length) return alert("Pehle file chuno");
+  if (fs.length > (CFG.maxFiles || 10)) return alert("Zyada se zyada 10 file");
+  for (const f of fs) {
+    if (f.size > (CFG.maxFileMb || 20) * 1048576) return alert(f.name + " 20 MB se badi hai");
+    if (!/(pdf|jpeg|png|webp)$/.test(f.type)) return alert(f.name + " — sirf PDF ya photo chalega");
+  }
+  const c = refresh(), token = randomToken();
+  const order = {
+    shop_id: shopSlug, tracking_token: token, customer_name: $("custName").value.trim(),
+    colour: $("colour").value, copies: Number($("copies").value), sides: $("sides").value,
+    paper_size: $("paper").value, pages: Number($("pages").value), amount: c.total,
+    note: $("note").value.trim(), status: "new", file_paths: [], file_names: fs.map(f => f.name)
+  };
+  $("submitBtn").disabled = true; $("submitBtn").textContent = "Bhej rahe hain…";
+  try {
+    if (SUPABASE_ON) {
+      for (const f of fs) {
+        const path = `${shopSlug}/${token}/${Date.now()}-${f.name.replace(/[^\w.\-]/g, "_")}`;
+        await sbUploadFile(path, f); order.file_paths.push(path);
+      }
+      await sbInsertOrder(order);
+    } else {
+      // Demo: chhoti file data ke saath, badi file sirf naam (localStorage limit)
+      order.id = "demo-" + Date.now(); order.created_at = new Date().toISOString();
+      order.file_data = [];
+      for (const f of fs) order.file_data.push(f.size < 1500000 ? await f.text().then(() => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); })) : null);
+      const all = demoOrders(); all.unshift(order); saveDemoOrders(all);
+    }
+    $("orderForm").hidden = true;
+    $("done").hidden = false;
+    $("done").innerHTML = `<h2>✅ Order mil gaya!</h2>
+      <p>Counter par ye number batao: <b style="font-size:22px">${token.slice(0, 6).toUpperCase()}</b></p>
+      <p>Kul: <b>₹${c.total}</b> · Print ke baad aapki file delete kar di jayegi.</p>`;
+  } catch (err) {
+    alert("Order nahi gaya: " + err.message);
+    $("submitBtn").disabled = false; $("submitBtn").textContent = "✅ Order bhejo";
+  }
+});
+</script></body></html>

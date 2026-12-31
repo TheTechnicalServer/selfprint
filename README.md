@@ -1,0 +1,27 @@
+# SelfPrint — QR Print Website
+
+Customer dukaan ka QR scan karke phone se PDF/photo bhejta hai, print detail
+chunta hai, UPI se paise deta hai. Dukaan dashboard par order dekhti hai,
+print karti hai, aur **Finish dabate hi customer ki file auto-delete** ho jati hai.
+
+## Pages
+- `index.html` — SelfPrint kya hai (Hindi + English)
+- `order.html` — customer order page (file upload, rate se total, UPI)
+- `signup.html` — shopkeeper account (naam, dukaan, email, mobile, password, rate, UPI)
+- `dashboard.html` — dukaan dashboard (orders, status, Finish = file delete, settings)
+- `poster.html` — counter par lagane wala bada QR poster (print karo)
+- `config.js` — **saari setting sirf is file me** (code shift karna ho to bas ye badlo)
+- `supabase-setup.sql` — Supabase me ek baar chalana hai
+- `agent/` — Windows print agent (untested on Windows)
+
+## Demo mode vs asli mode
+- `config.js` me Supabase khaali hai to **demo mode**: order sirf usi
+  phone/computer ke localStorage me rehta hai, page par saaf likha aata hai.
+- Asli chalane ke liye: Supabase project banao → `supabase-setup.sql` SQL
+  Editor me chalao → Authentication me email sign-up on rakho (shopkeeper khud signup karega) →
+  `config.js` me `supabaseUrl`, `supabaseAnonKey`, `upiId`, rates bhar do.
+
+## Data delete rule
+Finish = file turant delete. Safety: finished/cancelled 2 ghante baad,
+baaki order 24 ghante baad auto-saaf (`selfprint_cleanup()` + pg_cron).
+File ka public link kabhi nahi — private bucket + signed URL.

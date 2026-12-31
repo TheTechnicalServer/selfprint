@@ -1,0 +1,121 @@
+// SelfPrint shared logic — demo mode (localStorage) + Supabase mode (REST)
+const CFG = window.SELFPRINT_CONFIG || {};
+const SUPABASE_ON = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function settings() {
+  const saved = JSON.parse(localStorage.getItem("selfprint_settings") || "{}");
+  return {
+    shopName: saved.shopName || CFG.shopName || "SelfPrint",
+    rateBw: Number(saved.rateBw ?? CFG.rateBw ?? 5),
+    rateColour: Number(saved.rateColour ?? CFG.rateColour ?? 10),
+    upiId: saved.upiId || CFG.upiId || ""
+  };
+}
+function calcTotal({ pages, colour, copies, sides }) {
+  const s = settings();
+  const rate = colour === "colour" ? s.rateColour : s.rateBw;
+  const sheets = sides === "double" ? Math.ceil(pages / 2) : pages;
+  return { rate, sheets, total: sheets * copies * rate };
+}
+function randomToken() {
+  const a = new Uint8Array(24); crypto.getRandomValues(a);
+  return [...a].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function demoBanner(el) {
+  if (!SUPABASE_ON && el) el.innerHTML =
+    '<div class="demo">⚠️ DEMO MODE — abhi Supabase nahi juda hai. Order sirf is phone/computer me save hoga, dukaan tak nahi jayega. Dukaan wala config.js me Supabase jode to asli order chalega.</div>';
+}
+// ---- Demo store ----
+const demoOrders = () => JSON.parse(localStorage.getItem("selfprint_orders") || "[]");
+const saveDemoOrders = o => localStorage.setItem("selfprint_orders", JSON.stringify(o));
+// ---- Supabase REST ----
+function sbHeaders(extra = {}) {
+  const tok = sessionStorage.getItem("selfprint_access_token");
+  return { apikey: CFG.supabaseAnonKey, Authorization: "Bearer " + (tok || CFG.supabaseAnonKey), ...extra };
+}
+async function sbUploadFile(path, file) {
+  const r = await fetch(`${CFG.supabaseUrl}/storage/v1/object/${CFG.storageBucket}/${path}`,
+    { method: "POST", headers: sbHeaders({ "Content-Type": file.type || "application/octet-stream" }), body: file });
+  if (!r.ok) throw new Error("File upload fail: " + r.status);
+}
+async function sbInsertOrder(order) {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/orders`,
+    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json", Prefer: "return=representation" }), body: JSON.stringify(order) });
+  if (!r.ok) throw new Error("Order save fail: " + r.status + " " + await r.text());
+  return (await r.json())[0];
+}
+async function sbListOrders() {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/orders?order=created_at.desc&limit=100`,
+    { headers: sbHeaders() });
+  if (!r.ok) throw new Error("Orders load fail: " + r.status);
+  return r.json();
+}
+async function sbUpdateOrder(id, patch) {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/orders?id=eq.${id}`,
+    { method: "PATCH", headers: sbHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(patch) });
+  if (!r.ok) throw new Error("Update fail: " + r.status);
+}
+async function sbDeleteFiles(paths) {
+  if (!paths.length) return;
+  const r = await fetch(`${CFG.supabaseUrl}/storage/v1/object/${CFG.storageBucket}`,
+    { method: "DELETE", headers: sbHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ prefixes: paths }) });
+  if (!r.ok) throw new Error("File delete fail: " + r.status);
+}
+async function sbSignedUrl(path) {
+  const r = await fetch(`${CFG.supabaseUrl}/storage/v1/object/sign/${CFG.storageBucket}/${path}`,
+    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ expiresIn: 600 }) });
+  if (!r.ok) throw new Error("Link fail: " + r.status);
+  return CFG.supabaseUrl + "/storage/v1" + (await r.json()).signedURL;
+}
+async function sbLogin(email, password) {
+  const r = await fetch(`${CFG.supabaseUrl}/auth/v1/token?grant_type=password`,
+    { method: "POST", headers: { apikey: CFG.supabaseAnonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }) });
+  if (!r.ok) throw new Error("Login fail — email/password check karo");
+  const d = await r.json();
+  sessionStorage.setItem("selfprint_access_token", d.access_token);
+}
+
+// ---- Shopkeeper account ----
+const slugify = s => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "dukaan";
+const validMobile = m => /^[6-9]\d{9}$/.test(String(m).replace(/[\s+]/g, "").replace(/^91/, ""));
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const demoAccounts = () => JSON.parse(localStorage.getItem("selfprint_accounts") || "[]");
+function currentShop() { return JSON.parse(localStorage.getItem("selfprint_current_shop") || "null"); }
+function setCurrentShop(shop) {
+  localStorage.setItem("selfprint_current_shop", JSON.stringify(shop));
+  localStorage.setItem("selfprint_settings", JSON.stringify({
+    shopName: shop.shop_name, rateBw: shop.rate_bw, rateColour: shop.rate_colour, upiId: shop.upi_id }));
+}
+async function sbSignup(email, password) {
+  const r = await fetch(`${CFG.supabaseUrl}/auth/v1/signup`,
+    { method: "POST", headers: { apikey: CFG.supabaseAnonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }) });   // password Supabase Auth ke paas, hamari table me kabhi nahi
+  if (!r.ok) throw new Error("Account nahi bana: " + (await r.json()).msg || r.status);
+  const d = await r.json();
+  if (d.access_token) sessionStorage.setItem("selfprint_access_token", d.access_token);
+  return d;
+}
+async function sbCreateShop(shop) {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/shops`,
+    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json", Prefer: "return=representation" }),
+      body: JSON.stringify(shop) });
+  if (!r.ok) throw new Error("Dukaan save nahi hui: " + await r.text());
+  return (await r.json())[0];
+}
+async function sbMyShop() {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/shops?select=*&limit=1`, { headers: sbHeaders() });
+  if (!r.ok) throw new Error("Dukaan load fail: " + r.status);
+  return (await r.json())[0] || null;
+}
+async function sbPublicShop(slug) {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/public_shops?slug=eq.${encodeURIComponent(slug)}&select=*`,
+    { headers: { apikey: CFG.supabaseAnonKey, Authorization: "Bearer " + CFG.supabaseAnonKey } });
+  if (!r.ok) return null;
+  return (await r.json())[0] || null;
+}
