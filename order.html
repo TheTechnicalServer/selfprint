@@ -22,6 +22,10 @@
 <p class="small" id="rateLine"></p>
 <p>Kul dena hai: <span class="total" id="total">₹0</span></p>
 <div id="upiBox"></div>
+<label>3. Payment ka screenshot bhejo (Paytm / PhonePe / GPay — payment ke baad wala)</label>
+<input type="file" id="payShot" accept="image/jpeg,image/png,image/webp">
+<div id="payPreview"></div>
+<p class="small">Screenshot bhejoge to dukaan ko turant pata chal jayega ki payment ho gaya hai. Screenshot nahi bheja to bhi order jayega — payment counter par dikha dena.</p>
 <button class="btn" type="submit" id="submitBtn" style="width:100%">✅ Order bhejo</button>
 <p class="small">Order bhejne ke baad counter par apna naam batao. Print ke baad aapki file delete kar di jayegi.</p>
 </form>
@@ -52,7 +56,7 @@ function refresh() {
   if (s.upiId) {
     const link = `upi://pay?pa=${encodeURIComponent(s.upiId)}&pn=${encodeURIComponent(s.shopName)}&am=${c.total}&cu=INR`;
     $("upiBox").innerHTML = `<p><a class="btn green" href="${link}">📱 UPI se ₹${c.total} do</a></p>
-      <p class="small">UPI ID: <b>${esc(s.upiId)}</b> — payment ke baad counter par dikha do.</p>`;
+      <p class="small">UPI ID: <b>${esc(s.upiId)}</b> — payment karke neeche screenshot laga do.</p>`;
   } else {
     $("upiBox").innerHTML = `<div class="demo">⚠️ Dukaan wale ne abhi apna UPI ID set nahi kiya hai (dashboard Settings me set hoga). Paise counter par cash de do.</div>`;
   }
@@ -82,6 +86,10 @@ $("files").addEventListener("change", async () => {
   $("preview").innerHTML = lines.join("<br>");
   if (ok && total > 0) { $("pages").value = total; refresh(); }
 });
+$("payShot").addEventListener("change", () => {
+  const f = $("payShot").files[0];
+  $("payPreview").innerHTML = f ? `<img class="shot-preview" src="${URL.createObjectURL(f)}" alt="Payment screenshot"><p class="small">✅ Screenshot lag gaya: ${esc(f.name)}</p>` : "";
+});
 refresh();
 
 $("orderForm").addEventListener("submit", async e => {
@@ -98,8 +106,14 @@ $("orderForm").addEventListener("submit", async e => {
     shop_id: shopSlug, tracking_token: token, customer_name: $("custName").value.trim(),
     colour: $("colour").value, copies: Number($("copies").value), sides: $("sides").value,
     paper_size: $("paper").value, pages: Number($("pages").value), amount: c.total,
-    note: $("note").value.trim(), status: "new", file_paths: [], file_names: fs.map(f => f.name)
+    note: $("note").value.trim(), status: "new", file_paths: [], file_names: fs.map(f => f.name),
+    payment_screenshot: null, payment_status: "pending"
   };
+  const shot = $("payShot").files[0];
+  if (shot) {
+    if (!/^image\/(jpeg|png|webp)$/.test(shot.type)) return alert("Payment screenshot sirf photo (JPG/PNG) chalega");
+    if (shot.size > 10 * 1048576) return alert("Payment screenshot 10 MB se bada hai");
+  }
   $("submitBtn").disabled = true; $("submitBtn").textContent = "Bhej rahe hain…";
   try {
     if (SUPABASE_ON) {
@@ -107,19 +121,34 @@ $("orderForm").addEventListener("submit", async e => {
         const path = `${shopSlug}/${token}/${Date.now()}-${f.name.replace(/[^\w.\-]/g, "_")}`;
         await sbUploadFile(path, f); order.file_paths.push(path);
       }
+      if (shot) {
+        const ext = (shot.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const spath = `${shopSlug}/${token}/payment-${Date.now()}.${ext}`;
+        await sbUploadFile(spath, shot);
+        order.payment_screenshot = spath;
+      }
       await sbInsertOrder(order);
     } else {
       // Demo: chhoti file data ke saath, badi file sirf naam (localStorage limit)
       order.id = "demo-" + Date.now(); order.created_at = new Date().toISOString();
       order.file_data = [];
       for (const f of fs) order.file_data.push(f.size < 1500000 ? await f.text().then(() => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); })) : null);
+      if (shot && shot.size < 1500000) {
+        order.payment_screenshot_data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(shot); });
+        order.payment_screenshot = "demo-screenshot";
+      }
       const all = demoOrders(); all.unshift(order); saveDemoOrders(all);
     }
     $("orderForm").hidden = true;
     $("done").hidden = false;
     $("done").innerHTML = `<h2>✅ Order mil gaya!</h2>
-      <p>Counter par ye number batao: <b style="font-size:22px">${token.slice(0, 6).toUpperCase()}</b></p>
-      <p>Kul: <b>₹${c.total}</b> · Print ke baad aapki file delete kar di jayegi.</p>`;
+      <p>Order ID / Number:</p>
+      <p><b style="font-size:34px;letter-spacing:2px">${token.slice(0, 6).toUpperCase()}</b></p>
+      <p>Counter par ye Order ID batao.</p>
+      <p>Kul: <b>₹${c.total}</b></p>
+      ${shot ? '<p>💰 Payment screenshot dukaan ko mil gaya hai — dukaan dekh kar confirm kar degi.</p>'
+             : '<p>⏳ Payment screenshot nahi bheja — payment karke counter par screenshot dikha do, tabhi payment confirm hoga.</p>'}
+      <p class="small">Print ke baad aapki file aur payment screenshot delete kar diya jayega.</p>`;
   } catch (err) {
     alert("Order nahi gaya: " + err.message);
     $("submitBtn").disabled = false; $("submitBtn").textContent = "✅ Order bhejo";

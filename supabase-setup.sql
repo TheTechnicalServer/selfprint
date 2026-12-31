@@ -38,6 +38,8 @@ create table if not exists public.orders (
   status text default 'new' check (status in ('new','printing','ready','finished','cancelled')),
   file_paths text[] default '{}',        -- private bucket ke path, public link kabhi nahi
   file_names text[] default '{}',
+  payment_screenshot text,               -- private bucket me screenshot ka path
+  payment_status text default 'pending' check (payment_status in ('pending','paid','cash')),
   finished_at timestamptz,
   created_at timestamptz default now()
 );
@@ -109,8 +111,11 @@ begin
     foreach p in array coalesce(o.file_paths, '{}') loop
       delete from storage.objects where bucket_id = 'print-files' and name = p;
     end loop;
+    if o.payment_screenshot is not null then
+      delete from storage.objects where bucket_id = 'print-files' and name = o.payment_screenshot;
+    end if;
     update public.orders
-       set file_paths = '{}',
+       set file_paths = '{}', payment_screenshot = null,
            status = case when status in ('finished','cancelled') then status else 'cancelled' end
      where id = o.id;
   end loop;
@@ -120,3 +125,9 @@ end $$;
 grant insert on public.orders to anon;
 grant select, insert, update, delete on public.shops to authenticated;
 grant select, insert, update, delete on public.orders to authenticated;
+
+
+-- Payment screenshot columns (31 Dec 2026, purane project par alag se chalao):
+alter table public.orders add column if not exists payment_screenshot text;
+alter table public.orders add column if not exists payment_status text default 'pending'
+  check (payment_status in ('pending','paid','cash'));

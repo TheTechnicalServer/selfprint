@@ -17,3 +17,10 @@ input,select,textarea{width:100%;padding:12px;border:1.5px solid #9ca3af;border-
 .step{background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:14px}
 footer{text-align:center;color:#6b7280;padding:24px;font-size:14px}
 @media print{.noprint{display:none}body{background:#fff}}
+.free{background:#047857;color:#fff;border-radius:14px;padding:16px;margin:16px 0;text-align:center;font-size:clamp(19px,4vw,26px);font-weight:900;box-shadow:0 2px 8px #0002}
+.badge.pay-pending{background:#d97706}.badge.pay-shot{background:#7c3aed}.badge.pay-paid{background:#047857}.badge.pay-cash{background:#0f766e}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:99;padding:14px}
+.modal.open{display:flex}
+.modal-box{background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:18px;text-align:center}
+.modal-box img{max-width:100%;max-height:58vh;border-radius:10px;border:1.5px solid #d1d5db}
+.shot-preview{max-width:220px;max-height:300px;border-radius:10px;border:1.5px solid #d1d5db;margin-top:8px}
