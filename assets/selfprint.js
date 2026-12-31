@@ -192,3 +192,271 @@ function logoutAll() {
   localStorage.removeItem("selfprint_current_shop");
   sessionStorage.removeItem("selfprint_access_token");
 }
+
+// ---- Print Program (.bat) generation: bina Python/CMD jhanjhat ----
+// Ek hi SelfPrint-Print.bat banti hai. Upar bat hissa, neeche PowerShell
+// agent (Windows me pehle se hota hai). Dukaan ki jaankari download ke
+// time auto bhar jati hai. Password server par save nahi hota — dukaan
+// wala download se pehle apna current password likhta hai, wahi file me
+// jata hai. Password badle to program dobara download karna hai.
+const psQuote = s => "'" + String(s ?? "").replace(/'/g, "''") + "'";
+function buildPrintBat({ email, password, shopId }) {
+  const ps = String.raw`
+# ============================================================
+#  SelfPrint Print Program (Windows) - double-click se chalta hai
+#  Python ya CMD ki zaroorat NAHI hai. Band karna ho to ye
+#  window band kar do.
+#
+#  SETTING (chaaho to Notepad me badal sakte ho):
+#  Password badlo to dashboard se program DOBARA download karo,
+#  naya password apne aap bhar jayega.
+# ============================================================
+$Email        = __EMAIL__
+$Password     = __PASSWORD__
+$ShopId       = __SHOPID__
+$SupabaseUrl  = __SBURL__
+$AnonKey      = __ANONKEY__
+$Bucket       = 'print-files'
+$MaxPages     = 50        # isse bada order auto print nahi hoga
+$MaxCopies    = 5
+$MaxAmount    = 500       # rupaye; 0 = koi limit nahi
+$PrinterBW    = ''        # khaali = default printer. Naam likho to B&W usi par
+$PrinterColour= ''        # khaali = default printer. Colour ke liye alag printer
+$PrintOnlyPaid= $false    # $true = sirf paid/cash order print honge
+$PollSeconds  = 10
+$SumatraPath  = ''        # khaali = apne aap dhundhega
+# ============================================================
+
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+$BaseDir = Split-Path -Parent $env:SELFPRINT_BAT
+$LogFile = Join-Path $BaseDir 'SelfPrint-log.txt'
+$GuardFile = Join-Path $BaseDir 'SelfPrint-printed.txt'
+$script:AccessToken = $null
+$script:RefreshToken = $null
+$script:TokenExpiry = [DateTime]::MinValue
+$script:Notified = @{}
+$script:Printed = @{}
+if (Test-Path $GuardFile) {
+  Get-Content $GuardFile | ForEach-Object { if ($_.Trim()) { $script:Printed[$_.Trim()] = $true } }
+}
+function Write-Log($msg) {
+  $line = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $msg
+  Write-Host $line
+  try { Add-Content -Path $LogFile -Value $line -Encoding UTF8 } catch {}
+}
+function Short-Id($id) { return ([string]$id).Substring(0, [Math]::Min(8, ([string]$id).Length)) }
+function Sound-Alert {
+  try { [console]::beep(880, 250); [console]::beep(1175, 350) } catch {}
+}
+function Invoke-Sb($path, $method = 'GET', $body = $null, $auth = $true, $outFile = $null) {
+  $headers = @{ apikey = $AnonKey }
+  if ($auth -and $script:AccessToken) { $headers['Authorization'] = 'Bearer ' + $script:AccessToken }
+  else { $headers['Authorization'] = 'Bearer ' + $AnonKey }
+  $params = @{ Uri = ($SupabaseUrl + $path); Method = $method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = 60 }
+  if ($null -ne $body) { $params['Body'] = ($body | ConvertTo-Json -Compress); $params['ContentType'] = 'application/json' }
+  if ($outFile) { $params['OutFile'] = $outFile; Invoke-WebRequest @params | Out-Null; return $null }
+  $r = Invoke-WebRequest @params
+  if ($r.Content) { return ($r.Content | ConvertFrom-Json) }
+  return $null
+}
+function Save-Token($d) {
+  $script:AccessToken = $d.access_token
+  if ($d.refresh_token) { $script:RefreshToken = $d.refresh_token }
+  $script:TokenExpiry = (Get-Date).AddSeconds([int]$d.expires_in - 120)
+}
+function Do-Login {
+  $d = Invoke-Sb '/auth/v1/token?grant_type=password' 'POST' @{ email = $Email; password = $Password } $false
+  Save-Token $d
+}
+function Ensure-Login {
+  if ($script:AccessToken -and (Get-Date) -lt $script:TokenExpiry) { return }
+  if ($script:RefreshToken) {
+    try {
+      $d = Invoke-Sb '/auth/v1/token?grant_type=refresh_token' 'POST' @{ refresh_token = $script:RefreshToken } $false
+      Save-Token $d; return
+    } catch { $script:RefreshToken = $null }
+  }
+  Do-Login
+}
+function Set-Status($orderId, $status) {
+  try { Invoke-Sb ("/rest/v1/orders?id=eq." + $orderId) 'PATCH' @{ status = $status } | Out-Null }
+  catch { Write-Log ("Order " + (Short-Id $orderId) + ": status '" + $status + "' update fail. Dashboard me dekho.") }
+}
+function Find-Sumatra {
+  if ($SumatraPath -and (Test-Path $SumatraPath)) { return $SumatraPath }
+  $cmd = Get-Command 'SumatraPDF.exe' -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $candidates = @(
+    (Join-Path $env:ProgramFiles 'SumatraPDF\SumatraPDF.exe'),
+    (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'SumatraPDF\SumatraPDF.exe'),
+    (Join-Path $env:LOCALAPPDATA 'SumatraPDF\SumatraPDF.exe')
+  )
+  foreach ($c in $candidates) { if ($c -and (Test-Path $c)) { return $c } }
+  return $null
+}
+function Parse-PageRange($note) {
+  if (-not $note) { return $null }
+  $m = [regex]::Match([string]$note, '(?i)pages?\s+([0-9][0-9,\s\-]*)')
+  if (-not $m.Success) { return $null }
+  $r = ($m.Groups[1].Value -replace '\s', '').Trim(',')
+  if ($r -match '^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$') { return $r }
+  return $null
+}
+function Print-File($localPath, $order) {
+  $copies = [Math]::Max(1, [int]$order.copies)
+  $printer = if ($order.colour -eq 'colour') { $PrinterColour } else { $PrinterBW }
+  $isPdf = $localPath.ToLower().EndsWith('.pdf')
+  $sumatra = if ($isPdf) { Find-Sumatra } else { $null }
+  if ($isPdf -and $sumatra) {
+    $parts = @()
+    $range = Parse-PageRange $order.note
+    if ($range) { $parts += $range }
+    $parts += $(if ($order.sides -eq 'double') { 'duplexlong' } else { 'simplex' })
+    if ($copies -gt 1) { $parts += ($copies.ToString() + 'x') }
+    if ($order.paper_size) { $parts += ('paper=' + $order.paper_size) }
+    $args = @('-silent')
+    if ($printer) { $args += @('-print-to', $printer) } else { $args += '-print-to-default' }
+    $args += @('-print-settings', ($parts -join ','), $localPath)
+    $p = Start-Process -FilePath $sumatra -ArgumentList $args -Wait -PassThru -NoNewWindow
+    if ($p.ExitCode -ne 0) { throw ('SumatraPDF print fail (code ' + $p.ExitCode + ')') }
+    return
+  }
+  if ($isPdf) { Write-Log 'WARNING: SumatraPDF nahi mila - duplex/page-range set nahi hoga. SumatraPDF install karna behtar hai (sumatrapdfreader.org).' }
+  for ($i = 0; $i -lt $copies; $i++) {
+    if ($printer) { Start-Process -FilePath $localPath -Verb PrintTo -ArgumentList ('"' + $printer + '"') }
+    else { Start-Process -FilePath $localPath -Verb Print }
+    Start-Sleep -Seconds 3
+  }
+}
+function Handle-Order($order) {
+  $oid = [string]$order.id
+  $sid = Short-Id $oid
+  $pages = [Math]::Max(1, [int]$order.pages)
+  $copies = [Math]::Max(1, [int]$order.copies)
+  $amount = $order.amount
+  $payment = ([string]$order.payment_status).ToLower()
+  $first = -not $script:Notified.ContainsKey($oid)
+  if ($script:Printed.ContainsKey($oid)) {
+    if ($first) { Write-Log ("Order " + $sid + ": pehle print ho chuka hai, dobara nahi nikala. Status ready kar rahe hain."); $script:Notified[$oid] = $true }
+    Set-Status $oid 'ready'
+    return
+  }
+  if ($first) {
+    Sound-Alert
+    Write-Log ("Naya order " + $sid + ": " + $order.colour + ", " + $pages + " page, " + $copies + " copy, amount Rs." + $amount + ", payment " + $(if ($payment) { $payment } else { 'pending' }))
+    $script:Notified[$oid] = $true
+  }
+  if ($PrintOnlyPaid -and $payment -notin @('paid', 'cash')) {
+    if ($first) { Write-Log ("Order " + $sid + ": payment baki hai, PrintOnlyPaid on hai - paid hone par print hoga.") }
+    return
+  }
+  if ($pages -gt $MaxPages -or $copies -gt $MaxCopies -or ($MaxAmount -gt 0 -and $amount -gt $MaxAmount)) {
+    if ($first) { Write-Log ("Order " + $sid + ": limit se bada hai (" + $pages + " page, " + $copies + " copy, Rs." + $amount + ") - auto print nahi kiya, dashboard me dekho.") }
+    return
+  }
+  if (-not $order.file_paths -or $order.file_paths.Count -eq 0) {
+    if ($first) { Write-Log ("Order " + $sid + ": file nahi mili - dashboard me dekho.") }
+    return
+  }
+  $temps = @()
+  try {
+    foreach ($path in $order.file_paths) {
+      $ext = [IO.Path]::GetExtension([string]$path)
+      if (-not $ext) { $ext = '.pdf' }
+      $local = Join-Path $env:TEMP ('selfprint_' + [Guid]::NewGuid().ToString('N') + $ext)
+      $temps += $local
+      $enc = (($path -split '/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+      Invoke-Sb ("/storage/v1/object/" + $Bucket + "/" + $enc) 'GET' $null $true $local | Out-Null
+    }
+    Set-Status $oid 'printing'
+    Add-Content -Path $GuardFile -Value $oid -Encoding UTF8
+    $script:Printed[$oid] = $true
+    foreach ($local in $temps) { Print-File $local $order }
+    Set-Status $oid 'ready'
+    Write-Log ("Order " + $sid + ": print bhej diya, amount Rs." + $amount + ", status ready. Customer ko dekar dashboard me Finish dabao - file server se delete ho jayegi.")
+  } catch {
+    Write-Log ("Order " + $sid + ": print me galti - " + $_.Exception.Message + " Dashboard se manual print karo.")
+    if ($script:Printed.ContainsKey($oid)) { Set-Status $oid 'ready' }
+  } finally {
+    foreach ($local in $temps) { try { Remove-Item $local -Force -ErrorAction SilentlyContinue } catch {} }
+  }
+}
+function Test-Print {
+  $text = 'SelfPrint test print - agar ye page nikla to printer set hai.'
+  $stream = 'BT /F1 16 Tf 60 780 Td (' + $text + ') Tj ET'
+  $objs = @(
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    ('<< /Length ' + $stream.Length + ' >>' + [char]10 + 'stream' + [char]10 + $stream + [char]10 + 'endstream'),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  )
+  $nl = [string][char]10
+  $pdf = "%PDF-1.4" + $nl; $offsets = @()
+  for ($i = 0; $i -lt $objs.Count; $i++) {
+    $offsets += $pdf.Length
+    $pdf += (($i + 1).ToString() + " 0 obj" + $nl + $objs[$i] + $nl + "endobj" + $nl)
+  }
+  $xref = $pdf.Length
+  $pdf += ("xref" + $nl + "0 " + ($objs.Count + 1) + $nl + "0000000000 65535 f " + $nl)
+  foreach ($off in $offsets) { $pdf += ($off.ToString('0000000000') + " 00000 n " + $nl) }
+  $pdf += ("trailer" + $nl + "<< /Size " + ($objs.Count + 1) + " /Root 1 0 R >>" + $nl + "startxref" + $nl + $xref + $nl + "%%EOF" + $nl)
+  $local = Join-Path $env:TEMP 'selfprint_test.pdf'
+  [IO.File]::WriteAllText($local, $pdf, [Text.Encoding]::ASCII)
+  try {
+    Print-File $local ([pscustomobject]@{ colour = 'bw'; copies = 1; sides = 'single'; paper_size = 'A4'; note = '' })
+    Write-Log 'Test print bhej diya - printer se page nikla kya, dekho.'
+  } finally { try { Remove-Item $local -Force -ErrorAction SilentlyContinue } catch {} }
+}
+
+Write-Host ''
+Write-Host '============================================================'
+Write-Host '  SelfPrint Print Program'
+Write-Host ('  Dukaan ID: ' + $ShopId)
+Write-Host '  Band karna ho to ye window band kar do.'
+Write-Host '============================================================'
+$choice = Read-Host 'Pehle TEST print ke liye T likh kar Enter dabao, auto print shuru karne ke liye seedha Enter dabao'
+if ($choice -match '^[Tt]') {
+  try { Test-Print } catch { Write-Log ('Test print fail: ' + $_.Exception.Message) }
+  Read-Host 'Auto print shuru karne ke liye Enter dabao'
+}
+$backoff = 5
+while ($true) {
+  try {
+    Ensure-Login
+    $orders = Invoke-Sb ("/rest/v1/orders?shop_id=eq." + [Uri]::EscapeDataString($ShopId) + "&status=eq.new&order=created_at.asc&limit=20")
+    foreach ($o in @($orders)) { if ($o -and $o.id) { Handle-Order $o } }
+    $backoff = 5
+    Start-Sleep -Seconds $PollSeconds
+  } catch {
+    Write-Log ('Galti: ' + $_.Exception.Message + ' - ' + $backoff + ' second baad dobara koshish. Password badla hai to dashboard se program dobara download karo.')
+    $script:AccessToken = $null
+    Start-Sleep -Seconds $backoff
+    $backoff = [Math]::Min(120, $backoff * 2)
+  }
+}
+`;
+  const filled = ps
+    .replace("__EMAIL__", psQuote(email))
+    .replace("__PASSWORD__", psQuote(password))
+    .replace("__SHOPID__", psQuote(shopId))
+    .replace("__SBURL__", psQuote(CFG.supabaseUrl || ""))
+    .replace("__ANONKEY__", psQuote(CFG.supabaseAnonKey || ""));
+  const marker = "#__SELFPRINT_PS_START__#";
+  const bat = [
+    "@echo off",
+    "title SelfPrint Print Program",
+    "echo SelfPrint Print Program shuru ho raha hai...",
+    "echo Band karna ho to ye window band kar do.",
+    'set "SELFPRINT_BAT=%~f0"',
+    "powershell -NoProfile -ExecutionPolicy Bypass -Command \"iex (((Get-Content -LiteralPath $env:SELFPRINT_BAT -Raw -Encoding UTF8) -split '" + marker + "')[-1])\"",
+    "echo.",
+    "echo Program band ho gaya. Dobara chalane ke liye is file par double-click karo.",
+    "pause",
+    "exit /b",
+    marker,
+    filled
+  ].join("\r\n");
+  return "\ufeff" + bat;
+}

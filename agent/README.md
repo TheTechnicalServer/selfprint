@@ -1,4 +1,13 @@
-# SelfPrint PRO Auto Print Program (Windows)
+# SelfPrint Print Program
+
+> **Sabse aasan tareeka (Python/CMD nahi chahiye):** Dukaan dashboard ke
+> **Print Program** section se **⬇️ Print Program Download Karo** dabao.
+> Ek hi `SelfPrint-Print.bat` file download hogi — email, dukaan ID sab
+> auto bhara hoga, password wahi likhna hai jo dashboard me manga jayega.
+> File par double-click karo, pehle **T** dabakar test print, phir Enter.
+> Password badlo to program dobara download kar lo.
+>
+> Neeche wala Python program sirf advance users ke liye hai.
 
 Dukaan ke computer par naya order aate hi apne aap print nikalne ke liye hai —
 B&W aur Colour ke liye alag printer, double-side (duplex), copies, page range,

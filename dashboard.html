@@ -77,16 +77,23 @@
     <div class="panel"><h2>🔔 Admin ki Notifications</h2><div id="notifList"></div></div>
   </section>
   <section data-panel="printprog" hidden>
-    <div class="panel"><h2>🖨️ Auto Print Program — PRO (Windows PC)</h2>
-      <p>Naya order aate hi apne aap print niklega. B&amp;W aur Colour ke liye alag printer, bada order auto nahi hoga, awaz wala alert, log file — sab hai. Sabke liye bilkul <b>FREE</b>, koi charge nahi lagega.</p>
-      <p><a class="btn" href="https://raw.githubusercontent.com/TheTechnicalServer/selfprint/main/agent/selfprint_agent.py" download>⬇️ Print program download</a>
-      <a class="btn ghost" href="https://raw.githubusercontent.com/TheTechnicalServer/selfprint/main/agent/agent_config.example.json" download>⚙️ Setting file</a>
-      <a class="btn dark" href="https://github.com/TheTechnicalServer/selfprint/blob/main/agent/README.md" target="_blank" rel="noopener">📖 Lagane ke steps</a></p>
-      <ol><li>Python install karo (python.org, "Add Python to PATH" tick karo)</li>
-      <li>SumatraPDF install karo — PDF print sahi chalega</li>
-      <li>Setting file me dukaan ka email/password aur printer bharo</li>
-      <li>Pehle <b>test print</b> karo, phir auto print chalao</li></ol>
-      <p class="small">⚠️ Program abhi Windows par test nahi hua hai — pehle ek test print karke dekho, phir auto chalao.</p>
+    <div class="panel"><h2>🖨️ Auto Print Program — Windows PC</h2>
+      <p>Naya order aate hi apne aap print niklega. <b>Python ya CMD ki zaroorat nahi hai</b> — ek hi file download hogi, double-click karte hi chalegi. Sabke liye bilkul <b>FREE</b>, koi charge nahi lagega.</p>
+      <p class="small" id="progInfo">File me aapki dukaan ki jaankari apne aap bhari jayegi.</p>
+      <label>Apna current password likho (file me auto bhar jayega)</label>
+      <input id="progPw" type="password" autocomplete="current-password" placeholder="Dashboard wala password">
+      <p class="small">🔒 Password server par save nahi hota — sirf aapki download wali file me jata hai, isliye file kisi ko mat bhejo. <b>Password kabhi badlo to program dobara download kar lo</b>, naya password apne aap bhar jayega.</p>
+      <p><button class="btn green" id="progDownload" style="width:100%;font-size:18px;padding:14px">⬇️ Print Program Download Karo</button></p>
+      <ol>
+        <li><b>Download karo</b> — upar wala button dabao, <b>SelfPrint-Print.bat</b> file download hogi</li>
+        <li>File ko dukaan wale computer me rakho aur <b>double-click karo</b> — program chal jayega</li>
+        <li>Pehli baar <b>T</b> likh kar Enter dabao — <b>test print</b> niklega, printer check ho jayega</li>
+        <li>Phir Enter dabao — ab naya order aate hi <b>apne aap print</b> niklega, awaz bhi aayegi</li>
+        <li>Band karna ho to bas <b>window band kar do</b></li>
+      </ol>
+      <p class="small">Bada order (50 page / 5 copy se zyada) auto print nahi hoga — dashboard me dikhega, khud dekho. PDF print ke liye SumatraPDF ho to duplex/page-range bhi chalega. B&amp;W/Colour alag printer chahiye to file ko Notepad me kholkar upar wali SETTING me printer ka naam likh do.</p>
+      <p class="small">⚠️ Program abhi Windows par test nahi hua hai — pehle test print karke dekho, phir auto chalao.</p>
+      <p class="small">Advance (Python wala purana program): <a href="https://raw.githubusercontent.com/TheTechnicalServer/selfprint/main/agent/selfprint_agent.py" download>selfprint_agent.py</a> · <a href="https://github.com/TheTechnicalServer/selfprint/blob/main/agent/README.md" target="_blank" rel="noopener">steps</a></p>
     </div>
   </section>
   <section data-panel="settings" hidden>
@@ -158,11 +165,13 @@ function openApp() {
   $("setOwner").value = shop.owner_name || ""; $("setMobile").value = shop.mobile || "";
   $("setShop").value = shop.shop_name || ""; $("setBw").value = shop.rate_bw ?? 5;
   $("setColour").value = shop.rate_colour ?? 10; $("setUpi").value = shop.upi_id || "";
+  const progEmail = shop.email || sessionStorage.getItem("selfprint_login_email") || "";
+  $("progInfo").innerHTML = "File me apne aap bhara jayega — Email: <b>" + esc(progEmail || "login wala") + "</b> · Dukaan ID: <b>" + esc(shop.slug || shop.id) + "</b>";
   addEyeIcons(); load();
 }
 $("loginBtn").onclick = async () => {
   try {
-    if (SUPABASE_ON) await sbLogin($("email").value.trim(), $("password").value);
+    if (SUPABASE_ON) { await sbLogin($("email").value.trim(), $("password").value); sessionStorage.setItem("selfprint_login_email", $("email").value.trim().toLowerCase()); }
     else {
       const acc = demoAccounts().find(a => a.email === $("email").value.trim().toLowerCase());
       if (!acc || acc.password_hash !== await sha256($("password").value)) throw new Error("Email/password galat hai");
@@ -333,6 +342,22 @@ $("payConfirmBtn").onclick = async () => {
 window.markCash = async i => {
   current[i].payment_status = "cash";
   try { await persist(current[i]); render(); } catch (e) { alert("Save nahi hua: " + e.message); }
+};
+
+$("progDownload").onclick = () => {
+  const pw = $("progPw").value;
+  if (!pw) return alert("Pehle apna current password likho — wahi file me auto bharega");
+  const email = shop.email || sessionStorage.getItem("selfprint_login_email") || "";
+  if (!email) return alert("Email nahi mila — ek baar logout karke dobara login karo");
+  const bat = buildPrintBat({ email, password: pw, shopId: shop.slug || shop.id });
+  const blob = new Blob([bat], { type: "application/octet-stream" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "SelfPrint-Print.bat";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $("progPw").value = "";
+  alert("✅ SelfPrint-Print.bat download ho gayi. Dukaan wale computer me double-click karo, pehle T dabakar test print karo.");
 };
 if (sessionStorage.getItem("selfprint_access_token") || (!SUPABASE_ON && currentShop())) afterLogin();
 addEyeIcons();
