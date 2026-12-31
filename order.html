@@ -7,7 +7,7 @@
 <label>1. PDF ya photo chuno (zyada se zyada 10 file, har file 20 MB tak)</label>
 <input type="file" id="files" accept=".pdf,image/jpeg,image/png,image/webp" multiple required>
 <div id="preview" class="small"></div>
-<label>2. Kul page kitne hain? (PDF ke page gin kar likho)</label>
+<label>2. Kul page (PDF ke page apne aap gin liye jayenge, photo = 1 page)</label>
 <input type="number" id="pages" min="1" max="1000" value="1" required>
 <div class="row">
 <div><label>Rang</label><select id="colour"><option value="bw">B&amp;W (kala-safed)</option><option value="colour">Colour</option></select></div>
@@ -27,6 +27,7 @@
 </form>
 <div class="card" id="done" hidden></div>
 </div><footer><a href="index.html">← SelfPrint home</a></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="config.js"></script><script src="assets/selfprint.js"></script>
 <script>
 demoBanner($("demo"));
@@ -58,9 +59,28 @@ function refresh() {
   return c;
 }
 ["pages","colour","copies","sides"].forEach(id => $(id).addEventListener("input", refresh));
-$("files").addEventListener("change", () => {
+async function countPages(f) {
+  if (f.type.startsWith("image/")) return 1;
+  if (f.type === "application/pdf" && window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const doc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+    return doc.numPages;
+  }
+  return null;
+}
+$("files").addEventListener("change", async () => {
   const fs = [...$("files").files];
-  $("preview").innerHTML = fs.map(f => `📎 ${esc(f.name)} (${(f.size/1048576).toFixed(2)} MB)`).join("<br>");
+  $("preview").innerHTML = "⏳ Page gin rahe hain…";
+  let total = 0, ok = true; const lines = [];
+  for (const f of fs) {
+    try {
+      const n = await countPages(f);
+      if (n == null) { ok = false; lines.push(`📎 ${esc(f.name)} — page gin nahi paye, neeche khud likho`); }
+      else { total += n; lines.push(`📎 ${esc(f.name)} — <b>${n} page</b>`); }
+    } catch (e) { ok = false; lines.push(`📎 ${esc(f.name)} — page gin nahi paye, neeche khud likho`); }
+  }
+  $("preview").innerHTML = lines.join("<br>");
+  if (ok && total > 0) { $("pages").value = total; refresh(); }
 });
 refresh();
 
