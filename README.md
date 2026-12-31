@@ -9,7 +9,7 @@ print karti hai, aur **Finish dabate hi customer ki file auto-delete** ho jati h
 - `order.html` — customer order page (file upload, rate se total, UPI)
 - `signup.html` — shopkeeper account (naam, dukaan, email, mobile, password, rate, UPI)
 - `dashboard.html` — dukaan dashboard PRO (sidebar: overview, orders, date-wise payments, notifications, print program, settings; naam/mobile lock)
-- `admin.html` — admin dashboard (sab dukaan info, orders, date-wise payment, bulk/selected notification, password reset)
+- Admin dashboard ek hi hai: https://thetechnicalserver.github.io/zdmin/ (sab dukaan info, orders, date-wise payment, bulk/selected notification, password reset)
 - `reset.html` — password reset request form (admin ko milta hai)
 - `track.html` — customer order status (tracking token se)
 - `poster.html` — counter par lagane wala bada QR poster (print karo)
