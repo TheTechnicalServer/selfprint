@@ -108,8 +108,12 @@ async function sbCreateShop(shop) {
   if (!r.ok) throw new Error("Dukaan save nahi hui: " + await r.text());
   return (await r.json())[0];
 }
+function sbUid() {
+  try { return JSON.parse(atob(sessionStorage.getItem("selfprint_access_token").split(".")[1])).sub; } catch (e) { return null; }
+}
 async function sbMyShop() {
-  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/shops?select=*&limit=1`, { headers: sbHeaders() });
+  const uid = sbUid();
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/shops?select=*${uid ? "&owner_id=eq." + uid : ""}&limit=1`, { headers: sbHeaders() });
   if (!r.ok) throw new Error("Dukaan load fail: " + r.status);
   return (await r.json())[0] || null;
 }
@@ -118,4 +122,73 @@ async function sbPublicShop(slug) {
     { headers: { apikey: CFG.supabaseAnonKey, Authorization: "Bearer " + CFG.supabaseAnonKey } });
   if (!r.ok) return null;
   return (await r.json())[0] || null;
+}
+
+// ---- Password eye icon: har password field par dikhao/chhupao ----
+function addEyeIcons(root = document) {
+  root.querySelectorAll('input[type="password"]:not([data-eye])').forEach(inp => {
+    inp.dataset.eye = "1";
+    const wrap = document.createElement("div"); wrap.className = "pwwrap";
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "eye"; b.textContent = "👁️";
+    b.title = "Password dikhao / chhupao"; b.setAttribute("aria-label", "Password dikhao ya chhupao");
+    b.onclick = () => { inp.type = inp.type === "password" ? "text" : "password"; b.textContent = inp.type === "password" ? "👁️" : "🙈"; inp.focus(); };
+    wrap.appendChild(b);
+  });
+}
+document.addEventListener("DOMContentLoaded", () => addEyeIcons());
+
+// ---- Date / payment helpers ----
+const fmtDate = iso => iso ? new Date(iso).toLocaleString("hi-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-";
+const fmtDay = iso => iso ? new Date(iso).toLocaleDateString("hi-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-";
+function dateRange(kind, fromVal, toVal) {
+  const now = new Date(); const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (kind === "today") return [start, new Date(start.getTime() + 864e5)];
+  if (kind === "7d") return [new Date(start.getTime() - 6 * 864e5), new Date(start.getTime() + 864e5)];
+  if (kind === "30d") return [new Date(start.getTime() - 29 * 864e5), new Date(start.getTime() + 864e5)];
+  if (kind === "month") return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+  if (kind === "custom" && fromVal && toVal) return [new Date(fromVal + "T00:00:00"), new Date(toVal + "T23:59:59")];
+  return [new Date(0), new Date(864e13)];
+}
+function paymentStats(orders, from, to) {
+  const list = orders.filter(o => { const t = new Date(o.created_at); return t >= from && t < to; });
+  const sum = f => list.filter(f).reduce((a, o) => a + Number(o.amount || 0), 0);
+  return { list, total: sum(() => true), paid: sum(o => o.payment_status === "paid"),
+    cash: sum(o => o.payment_status === "cash"), pending: sum(o => !o.payment_status || o.payment_status === "pending"),
+    count: list.length };
+}
+
+// ---- Supabase extra helpers ----
+async function sbRest(path, method = "GET", body = null, prefer = null) {
+  const headers = sbHeaders({ "Content-Type": "application/json" });
+  if (prefer) headers.Prefer = prefer;
+  const r = await fetch(CFG.supabaseUrl + path, { method, headers, body: body ? JSON.stringify(body) : null });
+  if (!r.ok) throw new Error("Server galti " + r.status + ": " + (await r.text()).slice(0, 300));
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const sbUpdateShop = (id, patch) => sbRest(`/rest/v1/shops?id=eq.${encodeURIComponent(id)}`, "PATCH", patch, "return=representation");
+const sbAllShops = () => sbRest("/rest/v1/shops?select=*&order=created_at.desc&limit=1000");
+const sbAllOrders = () => sbRest("/rest/v1/orders?select=*&order=created_at.desc&limit=1000");
+const sbNotifications = () => sbRest("/rest/v1/notifications?select=*&order=created_at.desc&limit=200");
+const sbSendNotification = n => sbRest("/rest/v1/notifications", "POST", n, "return=minimal");
+const sbMarkNotifRead = (id, readBy) => sbRest(`/rest/v1/notifications?id=eq.${id}`, "PATCH", { read_by: readBy }, "return=minimal");
+const sbResetRequests = () => sbRest("/rest/v1/reset_requests?select=*&order=created_at.desc&limit=200");
+const sbUpdateResetRequest = (id, patch) => sbRest(`/rest/v1/reset_requests?id=eq.${id}`, "PATCH", patch, "return=minimal");
+async function sbChangePassword(newPassword) {
+  const r = await fetch(`${CFG.supabaseUrl}/auth/v1/user`, { method: "PUT", headers: sbHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ password: newPassword }) });
+  if (!r.ok) throw new Error("Password nahi badla: " + (await r.text()).slice(0, 200));
+}
+async function sbAdminResetPassword(shopId, tempPassword) {
+  // Edge Function admin ke paas service key se password badalta hai — purana password kabhi nahi dikhta.
+  const r = await fetch(`${CFG.supabaseUrl}/functions/v1/admin-reset-password`,
+    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ shop_id: shopId, temp_password: tempPassword }) });
+  if (!r.ok) throw new Error("Reset function nahi chala (" + r.status + "). Admin ko pehle Edge Function deploy karna hai. " + (await r.text()).slice(0, 200));
+  return r.json().catch(() => ({}));
+}
+function logoutAll() {
+  localStorage.removeItem("selfprint_current_shop");
+  sessionStorage.removeItem("selfprint_access_token");
 }

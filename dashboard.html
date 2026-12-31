@@ -1,83 +1,165 @@
 <!DOCTYPE html>
 <html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dukaan Dashboard — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
-<header><h1>🏪 Dukaan Dashboard</h1><p id="shopLine"></p></header>
-<div class="wrap"><div id="demo"></div>
-
-<section class="card" id="loginCard">
-<h2>Dukaan login</h2>
-<label>Email</label><input id="email" type="email" autocomplete="username">
+<div id="loginWrap" class="wrap" style="max-width:520px">
+<header style="border-radius:0 0 18px 18px"><h1>🏪 Dukaan Dashboard</h1><p>SelfPrint — sabke liye bilkul FREE, koi charge nahi</p></header>
+<div id="demo"></div>
+<section class="panel"><h2>Dukaan login</h2>
+<label>Email</label><input id="email" type="email" autocomplete="username" placeholder="jaise xyz@example.com">
 <label>Password</label><input id="password" type="password" autocomplete="current-password">
-<p><button class="btn" id="loginBtn">Login karo</button></p>
-<p class="small">Account nahi hai? <a href="signup.html"><b>Dukaan account banao</b></a> · Customer ko login nahi karna padta.</p>
-</section>
+<p><button class="btn" id="loginBtn" style="width:100%">Login karo</button></p>
+<p class="small">Account nahi hai? <a href="signup.html"><b>Dukaan account banao</b></a> · <a href="reset.html"><b>Password bhool gaye?</b></a></p>
+<p class="small">Admin ho? <a href="admin.html">Admin dashboard</a></p>
+</section></div>
 
-<section class="card" id="myShopCard" hidden><h2>🔗 Meri dukaan ka customer link</h2>
-<p style="word-break:break-all"><b id="myLink"></b></p>
-<p><a class="btn" id="myPoster">🧾 QR poster</a> <button class="btn dark" id="logoutBtn">Logout</button></p></section>
-<section class="card"><h2>📋 Orders</h2>
-<p><button class="btn dark" id="refreshBtn">🔄 Naye order dekho</button></p>
-<div id="orders"><p class="small">Load ho raha hai…</p></div>
-</section>
+<div id="mustWrap" class="wrap" style="max-width:520px" hidden>
+<header style="border-radius:0 0 18px 18px"><h1>🔑 Naya Password Set Karo</h1></header>
+<section class="panel">
+<p>Admin ne aapka password reset kiya hai. Suraksha ke liye <b>apna naya password set karne ke baad hi</b> dashboard khulega.</p>
+<label>Naya password (kam se kam 8 akshar)</label><input id="mustPw1" type="password" autocomplete="new-password">
+<label>Naya password dobara likho</label><input id="mustPw2" type="password" autocomplete="new-password">
+<p><button class="btn green" id="mustBtn" style="width:100%">✅ Naya password set karke dashboard kholo</button></p>
+</section></div>
 
-<section class="card"><h2>🖨️ Auto Print Program (Windows PC)</h2>
-<p>Ye program dukaan ke computer par chalega to naya order aate hi apne aap print nikal jayega. Sabke liye bilkul <b>FREE</b> hai, koi charge nahi lagega.</p>
-<p><a class="btn" href="https://raw.githubusercontent.com/TheTechnicalServer/selfprint/main/agent/selfprint_agent.py" download>⬇️ Print program download karo</a>
-<a class="btn dark" href="https://github.com/TheTechnicalServer/selfprint/blob/main/agent/README.md" target="_blank" rel="noopener">📖 Lagane ke steps padho</a></p>
-<p class="small">⚠️ Ye program abhi Windows par test nahi hua hai — pehle ek test print karke dekho, phir auto print chalao.</p>
-</section>
+<div class="app" id="app" hidden>
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><b>🖨️ SelfPrint</b><span id="sideShop">Dukaan Dashboard</span></div>
+  <nav id="sideNav">
+    <button data-sec="overview" class="active">📊 Overview</button>
+    <button data-sec="orders">📋 Orders <span class="pill" id="newPill" hidden></span></button>
+    <button data-sec="payments">💰 Payments</button>
+    <button data-sec="notifs">🔔 Notifications <span class="pill" id="notifPill" hidden></span></button>
+    <button data-sec="printprog">🖨️ Print Program</button>
+    <button data-sec="settings">⚙️ Settings</button>
+  </nav>
+  <div class="sidefoot">
+    <div class="free" style="font-size:15px;padding:10px;margin:0 0 10px">🎉 Bilkul FREE</div>
+    <button class="btn small ghost" id="logoutBtn" style="width:100%">Logout</button>
+  </div>
+</aside>
+<main class="main">
+  <div class="topbar2">
+    <button class="hamb" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+    <h1 id="secTitle">📊 Overview</h1>
+    <button class="btn small dark" id="refreshBtn">🔄 Refresh</button>
+  </div>
+  <div id="demo2"></div>
+  <section data-panel="overview">
+    <div class="stats" id="ovStats"></div>
+    <div class="panel"><h2>🔗 Meri dukaan ka customer link</h2>
+      <p style="word-break:break-all"><b id="myLink"></b></p>
+      <p><a class="btn" id="myPoster">🧾 QR poster banao</a>
+      <button class="btn ghost" id="copyLink">📋 Link copy karo</button></p>
+      <p class="small">Counter par QR poster lagao — customer scan karke file bhejega, UPI payment screenshot ke saath.</p>
+    </div>
+    <div class="panel"><h2>🆕 Taaza order</h2><div id="ovOrders"></div></div>
+  </section>
+  <section data-panel="orders" hidden>
+    <div class="panel"><h2>📋 Saare Orders</h2><div id="orders"><p class="small">Load ho raha hai…</p></div></div>
+  </section>
+  <section data-panel="payments" hidden>
+    <div class="panel"><h2>💰 Date-wise Payment</h2>
+      <div class="filters" id="payFilters">
+        <button class="btn small on" data-range="today">Aaj</button>
+        <button class="btn small" data-range="7d">7 din</button>
+        <button class="btn small" data-range="30d">1 month</button>
+        <button class="btn small" data-range="month">Is mahine</button>
+        <span><label style="margin:0">From</label><input type="date" id="payFrom"></span>
+        <span><label style="margin:0">To</label><input type="date" id="payTo"></span>
+        <button class="btn small" data-range="custom">Custom dekho</button>
+      </div>
+      <div class="stats" id="payStats"></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Date</th><th>Order ID</th><th>Customer</th><th>Detail</th><th>Amount</th><th>Payment</th></tr></thead>
+      <tbody id="payRows"></tbody></table></div>
+    </div>
+  </section>
+  <section data-panel="notifs" hidden>
+    <div class="panel"><h2>🔔 Admin ki Notifications</h2><div id="notifList"></div></div>
+  </section>
+  <section data-panel="printprog" hidden>
+    <div class="panel"><h2>🖨️ Auto Print Program — PRO (Windows PC)</h2>
+      <p>Naya order aate hi apne aap print niklega. B&amp;W aur Colour ke liye alag printer, bada order auto nahi hoga, awaz wala alert, log file — sab hai. Sabke liye bilkul <b>FREE</b>, koi charge nahi lagega.</p>
+      <p><a class="btn" href="https://raw.githubusercontent.com/TheTechnicalServer/selfprint/main/agent/selfprint_agent.py" download>⬇️ Print program download</a>
+      <a class="btn ghost" href="https://raw.githubusercontent.com/TheTechnicalServer/selfprint/main/agent/agent_config.example.json" download>⚙️ Setting file</a>
+      <a class="btn dark" href="https://github.com/TheTechnicalServer/selfprint/blob/main/agent/README.md" target="_blank" rel="noopener">📖 Lagane ke steps</a></p>
+      <ol><li>Python install karo (python.org, "Add Python to PATH" tick karo)</li>
+      <li>SumatraPDF install karo — PDF print sahi chalega</li>
+      <li>Setting file me dukaan ka email/password aur printer bharo</li>
+      <li>Pehle <b>test print</b> karo, phir auto print chalao</li></ol>
+      <p class="small">⚠️ Program abhi Windows par test nahi hua hai — pehle ek test print karke dekho, phir auto chalao.</p>
+    </div>
+  </section>
+  <section data-panel="settings" hidden>
+    <div class="panel"><h2>⚙️ Dukaan Settings</h2>
+      <div class="row">
+        <div><label>Owner ka naam 🔒 (badal nahi sakta)</label><input id="setOwner" class="locked" disabled></div>
+        <div><label>Mobile number 🔒 (badal nahi sakta)</label><input id="setMobile" class="locked" disabled></div>
+      </div>
+      <p class="small">Naam aur mobile suraksha ke liye lock hain. Galat ho to admin se sampark karo.</p>
+      <label>Dukaan ka naam</label><input id="setShop">
+      <div class="row">
+        <div><label>B&amp;W rate (₹/page)</label><input id="setBw" type="number" min="0"></div>
+        <div><label>Colour rate (₹/page)</label><input id="setColour" type="number" min="0"></div>
+      </div>
+      <label>UPI ID (paise isi par aayenge)</label><input id="setUpi" placeholder="jaise xyz@okhdfcbank">
+      <p><button class="btn green" id="saveSettings">✅ Settings save karo</button></p>
+    </div>
+    <div class="panel"><h2>🔑 Password Badlo</h2>
+      <label>Naya password (kam se kam 8 akshar)</label><input id="newPw1" type="password" autocomplete="new-password">
+      <label>Naya password dobara</label><input id="newPw2" type="password" autocomplete="new-password">
+      <p><button class="btn" id="changePwBtn">Password badal do</button></p>
+      <p class="small">Purana password kahin dikhai nahi deta — suraksha ke liye.</p>
+    </div>
+  </section>
+</main></div>
 
-<section class="card"><h2>⚙️ Dukaan Settings</h2>
-<label>Dukaan ka naam</label><input id="setShop">
-<div class="row">
-<div><label>B&amp;W rate (₹/page)</label><input id="setBw" type="number" min="0"></div>
-<div><label>Colour rate (₹/page)</label><input id="setColour" type="number" min="0"></div>
-</div>
-<label>UPI ID (paise isi par aayenge)</label><input id="setUpi" placeholder="jaise dukaan@okhdfcbank">
-<p><button class="btn green" id="saveSettings">Settings save karo</button></p>
-<p class="small">Note: Settings is computer/phone me save hoti hain. Customer ke phone par wahi rate/UPI dikhe jo config.js me hai — asli dukaan ke liye config.js me bhi yahi bhar do.</p>
-</section>
-</div>
 <div class="modal" id="payModal" onclick="if(event.target===this)closePay()">
-  <div class="modal-box">
-    <h2 style="margin-top:0">💰 Payment Screenshot</h2>
+  <div class="modal-box"><h2 style="margin-top:0">💰 Payment Screenshot</h2>
     <div id="payModalBody">Load ho raha hai…</div>
     <p><button class="btn green" id="payConfirmBtn">✅ Payment mil gaya</button>
     <button class="btn dark" onclick="closePay()">Band karo</button></p>
   </div>
 </div>
-<footer><a href="index.html">← SelfPrint home</a> · <a href="poster.html">QR poster</a></footer>
+
 <script src="config.js"></script><script src="assets/selfprint.js"></script>
 <script>
-demoBanner($("demo"));
-const s = settings();
-$("shopLine").textContent = s.shopName;
-$("setShop").value = s.shopName; $("setBw").value = s.rateBw;
-$("setColour").value = s.rateColour; $("setUpi").value = s.upiId;
-$("saveSettings").onclick = () => {
-  localStorage.setItem("selfprint_settings", JSON.stringify({
-    shopName: $("setShop").value.trim(), rateBw: Number($("setBw").value),
-    rateColour: Number($("setColour").value), upiId: $("setUpi").value.trim() }));
-  alert("Settings save ho gayi ✅"); location.reload();
-};
+demoBanner($("demo")); demoBanner($("demo2"));
+let shop = null, current = [], notifs = [], payRange = "today";
+const statusText = { new: "🆕 Naya", printing: "🖨️ Print ho raha", ready: "✅ Ready", finished: "🏁 Finish (file delete)", cancelled: "❌ Cancel" };
+const payBadge = o => o.payment_status === "paid" ? '<span class="badge pay-paid">✅ Paid</span>'
+  : o.payment_status === "cash" ? '<span class="badge pay-cash">✅ Cash mil gaya</span>'
+  : (o.payment_screenshot || o.payment_screenshot_data) ? '<span class="badge pay-shot">💰 Screenshot aaya</span>'
+  : '<span class="badge pay-pending">⏳ Payment baki</span>';
+document.querySelectorAll("#sideNav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#sideNav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== b.dataset.sec);
+  $("secTitle").textContent = b.textContent.trim().replace(/\s+\d+$/, "");
+  $("sidebar").classList.remove("open");
+});
 async function afterLogin() {
   if (SUPABASE_ON) {
-    let shop = await sbMyShop();
+    shop = await sbMyShop();
     if (!shop) {
       const pending = JSON.parse(localStorage.getItem("selfprint_pending_shop") || "null");
-      if (pending) { shop = await sbCreateShop(pending); localStorage.removeItem("selfprint_pending_shop"); }
+      if (pending) { pending.owner_id = sbUid(); shop = await sbCreateShop(pending); localStorage.removeItem("selfprint_pending_shop"); }
     }
     if (shop) setCurrentShop(shop);
-  }
-  const shop = currentShop();
-  if (shop) {
-    $("loginCard").hidden = true; $("myShopCard").hidden = false;
-    $("shopLine").textContent = shop.shop_name;
-    $("myLink").textContent = new URL("order.html?shop=" + shop.slug, location.href).href;
-    $("myPoster").href = "poster.html?shop=" + shop.slug;
-  }
+  } else shop = currentShop();
+  if (!shop) return;
+  if (shop.must_change_password) { $("loginWrap").hidden = true; $("mustWrap").hidden = false; addEyeIcons(); return; }
+  openApp();
 }
-$("logoutBtn").onclick = () => { localStorage.removeItem("selfprint_current_shop"); sessionStorage.removeItem("selfprint_access_token"); location.reload(); };
+function openApp() {
+  $("loginWrap").hidden = true; $("mustWrap").hidden = true; $("app").hidden = false;
+  $("sideShop").textContent = shop.shop_name;
+  const link = new URL("order.html?shop=" + shop.slug, location.href).href;
+  $("myLink").textContent = link; $("myPoster").href = "poster.html?shop=" + shop.slug;
+  $("copyLink").onclick = () => navigator.clipboard.writeText(link).then(() => alert("Link copy ho gaya ✅"));
+  $("setOwner").value = shop.owner_name || ""; $("setMobile").value = shop.mobile || "";
+  $("setShop").value = shop.shop_name || ""; $("setBw").value = shop.rate_bw ?? 5;
+  $("setColour").value = shop.rate_colour ?? 10; $("setUpi").value = shop.upi_id || "";
+  addEyeIcons(); load();
+}
 $("loginBtn").onclick = async () => {
   try {
     if (SUPABASE_ON) await sbLogin($("email").value.trim(), $("password").value);
@@ -86,94 +168,172 @@ $("loginBtn").onclick = async () => {
       if (!acc || acc.password_hash !== await sha256($("password").value)) throw new Error("Email/password galat hai");
       setCurrentShop(acc);
     }
-    await afterLogin(); load();
+    await afterLogin();
   } catch (e) { alert(e.message); }
 };
-afterLogin();
-
-const statusText = { new: "🆕 Naya", printing: "🖨️ Print ho raha", ready: "✅ Ready", finished: "🏁 Finish (file delete)", cancelled: "❌ Cancel" };
-let current = [];
-async function load() {
+$("mustBtn").onclick = async () => {
+  const p1 = $("mustPw1").value, p2 = $("mustPw2").value;
+  if (p1.length < 8) return alert("Password kam se kam 8 akshar ka rakho");
+  if (p1 !== p2) return alert("Dono password ek jaise nahi hain");
   try {
-    const shop = currentShop();
-    current = SUPABASE_ON ? await sbListOrders()
-      : demoOrders().filter(o => !shop || o.shop_id === shop.slug || o.shop_id === CFG.shopId);
-    $("orders").innerHTML = current.length ? current.map((o, i) => `
-      <div class="order">
-        <span class="badge ${o.status}">${statusText[o.status] || o.status}</span>
-        ${o.payment_status === "paid" ? '<span class="badge pay-paid">✅ Paid</span>'
-          : o.payment_status === "cash" ? '<span class="badge pay-cash">✅ Cash mil gaya</span>'
-          : (o.payment_screenshot || o.payment_screenshot_data) ? '<span class="badge pay-shot">💰 Payment screenshot aaya</span>'
-          : '<span class="badge pay-pending">⏳ Payment baki / screenshot nahi aaya</span>'}
-        <b>${esc(o.customer_name || "Customer")}</b> · Number: <b>${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b><br>
-        ${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages} page · ${o.copies} copy · ${o.sides === "double" ? "Double side" : "Single side"} · ${esc(o.paper_size)} · <b>₹${o.amount}</b><br>
-        <span class="small">${(o.file_names || []).map(esc).join(", ")}${o.note ? " · Note: " + esc(o.note) : ""}</span><br>
-        ${(o.payment_screenshot || o.payment_screenshot_data) && o.payment_status !== "paid" ? `<button class="btn" style="background:#7c3aed" onclick="showPayment(${i})">💰 Payment screenshot aaya — dekho</button>` : ""}
-        ${o.payment_status !== "paid" && o.payment_status !== "cash" ? `<button class="btn green" onclick="markCash(${i})">💵 Cash mil gaya</button>` : ""}
-        ${o.status !== "finished" ? `
-        <button class="btn dark" onclick="downloadFiles(${i})">⬇️ File kholo / print karo</button>
-        <button class="btn" onclick="setStatus(${i},'printing')">Print ho raha</button>
-        <button class="btn green" onclick="setStatus(${i},'ready')">Ready</button>
-        <button class="btn" style="background:#111827" onclick="finishOrder(${i})">🏁 Finish — file delete karo</button>` :
-        `<span class="small">File delete ho chuki hai, sirf order ki jaankari bachi hai.</span>`}
-      </div>`).join("") : '<p class="small">Abhi koi order nahi hai.</p>';
-  } catch (e) { $("orders").innerHTML = '<p class="demo">' + esc(e.message) + '</p>'; }
+    if (SUPABASE_ON) { await sbChangePassword(p1); await sbUpdateShop(shop.id, { must_change_password: false }); }
+    shop.must_change_password = false; setCurrentShop(shop);
+    alert("✅ Naya password set ho gaya"); openApp();
+  } catch (e) { alert(e.message); }
+};
+$("logoutBtn").onclick = () => { logoutAll(); location.reload(); };
+$("refreshBtn").onclick = load;
+$("saveSettings").onclick = async () => {
+  const patch = { shop_name: $("setShop").value.trim(), rate_bw: Number($("setBw").value),
+    rate_colour: Number($("setColour").value), upi_id: $("setUpi").value.trim() };
+  if (!patch.shop_name) return alert("Dukaan ka naam khaali mat chhodo");
+  try {
+    if (SUPABASE_ON) { const rows = await sbUpdateShop(shop.id, patch); shop = rows[0] || { ...shop, ...patch }; }
+    else { shop = { ...shop, ...patch };
+      localStorage.setItem("selfprint_accounts", JSON.stringify(demoAccounts().map(a => a.slug === shop.slug ? shop : a))); }
+    setCurrentShop(shop); $("sideShop").textContent = shop.shop_name;
+    alert("Settings save ho gayi ✅ Customer ko naya rate/UPI dikhega.");
+  } catch (e) { alert("Save nahi hua: " + e.message); }
+};
+$("changePwBtn").onclick = async () => {
+  const p1 = $("newPw1").value, p2 = $("newPw2").value;
+  if (p1.length < 8) return alert("Password kam se kam 8 akshar ka rakho");
+  if (p1 !== p2) return alert("Dono password ek jaise nahi hain");
+  try {
+    if (SUPABASE_ON) await sbChangePassword(p1);
+    else { shop.password_hash = await sha256(p1);
+      localStorage.setItem("selfprint_accounts", JSON.stringify(demoAccounts().map(a => a.slug === shop.slug ? shop : a))); }
+    $("newPw1").value = $("newPw2").value = ""; alert("✅ Password badal gaya");
+  } catch (e) { alert(e.message); }
+};
+function orderCard(o, i) {
+  return `<div class="order">
+    <span class="badge ${esc(o.status)}">${statusText[o.status] || esc(o.status)}</span> ${payBadge(o)}
+    <b>${esc(o.customer_name || "XYZ")}</b> · Order ID: <b>${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b>
+    <span class="small">· ${fmtDate(o.created_at)}</span><br>
+    ${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages} page · ${o.copies} copy · ${o.sides === "double" ? "Double side" : "Single side"} · ${esc(o.paper_size)} · <b>₹${o.amount}</b><br>
+    <span class="small">${(o.file_names || []).map(esc).join(", ")}${o.note ? " · Note: " + esc(o.note) : ""}</span><br>
+    ${(o.payment_screenshot || o.payment_screenshot_data) && o.payment_status !== "paid" ? `<button class="btn small violet" onclick="showPayment(${i})">💰 Payment screenshot dekho</button>` : ""}
+    ${o.payment_status !== "paid" && o.payment_status !== "cash" ? `<button class="btn small green" onclick="markCash(${i})">💵 Cash mil gaya</button>` : ""}
+    ${o.status !== "finished" ? `
+    <button class="btn small dark" onclick="downloadFiles(${i})">⬇️ File kholo / print</button>
+    <button class="btn small amber" onclick="setStatus(${i},'printing')">Print ho raha</button>
+    <button class="btn small green" onclick="setStatus(${i},'ready')">Ready</button>
+    <button class="btn small" style="background:#111827" onclick="finishOrder(${i})">🏁 Finish — file delete</button>`
+    : `<span class="small">File delete ho chuki hai, sirf order jaankari bachi hai.</span>`}
+  </div>`;
 }
+async function load() {
+  if (!shop) return;
+  try {
+    current = SUPABASE_ON ? await sbListOrders()
+      : demoOrders().filter(o => o.shop_id === shop.slug || o.shop_id === CFG.shopId);
+    notifs = SUPABASE_ON ? await sbNotifications().catch(() => []) : [];
+    render();
+  } catch (e) { $("orders").innerHTML = '<p class="demo">' + esc(e.message) + "</p>"; }
+}
+function render() {
+  const today = paymentStats(current, ...dateRange("today"));
+  const month = paymentStats(current, ...dateRange("month"));
+  const pending = current.filter(o => o.status === "new").length;
+  $("ovStats").innerHTML = `
+    <div class="stat red"><b>${today.count}</b><span>Aaj ke order</span></div>
+    <div class="stat green"><b>₹${today.paid + today.cash}</b><span>Aaj payment mila</span></div>
+    <div class="stat amber"><b>${pending}</b><span>Naye / pending order</span></div>
+    <div class="stat violet"><b>₹${month.paid + month.cash}</b><span>Is mahine payment</span></div>`;
+  $("newPill").hidden = !pending; $("newPill").textContent = pending;
+  $("ovOrders").innerHTML = current.slice(0, 5).map(orderCard).join("") || '<p class="small">Abhi koi order nahi hai.</p>';
+  $("orders").innerHTML = current.length ? current.map(orderCard).join("") : '<p class="small">Abhi koi order nahi hai.</p>';
+  renderPayments(); renderNotifs();
+}
+function renderPayments() {
+  const st = paymentStats(current, ...dateRange(payRange, $("payFrom").value, $("payTo").value));
+  $("payStats").innerHTML = `
+    <div class="stat red"><b>₹${st.total}</b><span>Kul amount (${st.count} order)</span></div>
+    <div class="stat green"><b>₹${st.paid}</b><span>UPI Paid</span></div>
+    <div class="stat violet"><b>₹${st.cash}</b><span>Cash mila</span></div>
+    <div class="stat amber"><b>₹${st.pending}</b><span>Payment baki</span></div>`;
+  $("payRows").innerHTML = st.list.map(o => `<tr><td>${fmtDay(o.created_at)}</td>
+    <td><b>${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b></td>
+    <td>${esc(o.customer_name || "XYZ")}</td>
+    <td>${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages}p × ${o.copies}</td>
+    <td><b>₹${o.amount}</b></td><td>${payBadge(o)}</td></tr>`).join("")
+    || '<tr><td colspan="6">Is date me koi order nahi.</td></tr>';
+}
+document.querySelectorAll("#payFilters [data-range]").forEach(b => b.onclick = () => {
+  payRange = b.dataset.range;
+  document.querySelectorAll("#payFilters [data-range]").forEach(x => x.classList.toggle("on", x === b));
+  renderPayments();
+});
+function renderNotifs() {
+  const mine = notifs.filter(n => !n.shop_id || n.shop_id === shop.id);
+  const unread = mine.filter(n => !(n.read_by || []).includes(shop.id));
+  $("notifPill").hidden = !unread.length; $("notifPill").textContent = unread.length;
+  $("notifList").innerHTML = mine.length ? mine.map(n => {
+    const isUnread = !(n.read_by || []).includes(shop.id);
+    return `<div class="notif ${isUnread ? "unread" : ""}">
+      <b>${esc(n.title)}</b> ${isUnread ? '<span class="pill">Naya</span>' : ""}<br>
+      ${esc(n.message)}<br><span class="small">${fmtDate(n.created_at)}${n.shop_id ? " · Sirf aapki dukaan ke liye" : " · Sab dukaanon ke liye"}</span>
+      ${isUnread ? `<br><button class="btn small green" onclick="markRead('${esc(n.id)}')">✅ Padh liya</button>` : ""}
+    </div>`;
+  }).join("") : '<p class="small">Abhi koi notification nahi hai.</p>';
+}
+window.markRead = async id => {
+  const n = notifs.find(x => x.id === id);
+  const readBy = [...new Set([...(n.read_by || []), shop.id])];
+  try { await sbMarkNotifRead(id, readBy); n.read_by = readBy; renderNotifs(); }
+  catch (e) { alert("Save nahi hua: " + e.message); }
+};
 async function persist(o) {
   if (SUPABASE_ON) await sbUpdateOrder(o.id, { status: o.status, file_paths: o.file_paths, finished_at: o.finished_at || null,
     payment_status: o.payment_status || "pending", payment_screenshot: o.payment_screenshot || null });
   else saveDemoOrders(current);
 }
-window.setStatus = async (i, st) => { current[i].status = st; await persist(current[i]); load(); };
+window.setStatus = async (i, st) => { current[i].status = st; await persist(current[i]); render(); };
 window.finishOrder = async i => {
   const o = current[i];
   if (!confirm("Finish karne par customer ki print file aur payment screenshot hamesha ke liye delete ho jayega. Pakka?")) return;
   try {
-    if (SUPABASE_ON) await sbDeleteFiles([...(o.file_paths || []), ...(o.payment_screenshot ? [o.payment_screenshot] : [])]);  // print file + payment screenshot dono delete
-    o.file_paths = []; o.file_data = []; o.payment_screenshot = null; o.payment_screenshot_data = null;  // demo data bhi saaf
+    if (SUPABASE_ON) await sbDeleteFiles([...(o.file_paths || []), ...(o.payment_screenshot ? [o.payment_screenshot] : [])]);
+    o.file_paths = []; o.file_data = []; o.payment_screenshot = null; o.payment_screenshot_data = null;
     o.status = "finished"; o.finished_at = new Date().toISOString();
-    await persist(o); load();
-    alert("🏁 Finish — customer ki file delete ho gayi ✅");
+    await persist(o); render(); alert("🏁 Finish — customer ki file delete ho gayi ✅");
   } catch (e) { alert("File delete nahi hui, Finish nahi kiya: " + e.message); }
 };
 window.downloadFiles = async i => {
   const o = current[i];
-  if (SUPABASE_ON) {
-    for (const p of (o.file_paths || [])) window.open(await sbSignedUrl(p), "_blank");
-  } else {
-    (o.file_data || []).forEach((d, j) => {
-      if (!d) return alert("Demo mode me badi file save nahi hoti — Supabase judne par asli file aayegi.");
-      const a = document.createElement("a"); a.href = d; a.download = o.file_names[j]; a.click();
-    });
-  }
+  if (SUPABASE_ON) { for (const p of (o.file_paths || [])) window.open(await sbSignedUrl(p), "_blank"); }
+  else (o.file_data || []).forEach((d, j) => {
+    if (!d) return alert("Demo mode me badi file save nahi hoti.");
+    const a = document.createElement("a"); a.href = d; a.download = o.file_names[j]; a.click();
+  });
 };
 let payIndex = null;
 window.closePay = () => $("payModal").classList.remove("open");
 window.showPayment = async i => {
-  payIndex = i;
-  const o = current[i];
+  payIndex = i; const o = current[i];
   $("payModal").classList.add("open");
   $("payModalBody").innerHTML = "⏳ Screenshot load ho raha hai…";
   try {
     const src = SUPABASE_ON ? await sbSignedUrl(o.payment_screenshot) : o.payment_screenshot_data;
     $("payModalBody").innerHTML = `
       <p>Order ID: <b style="font-size:24px;letter-spacing:2px">${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b><br>
-      Customer: <b>${esc(o.customer_name || "Customer")}</b> · Amount: <b>₹${o.amount}</b><br>
+      Customer: <b>${esc(o.customer_name || "XYZ")}</b> · Amount: <b>₹${o.amount}</b><br>
       ${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages} page · ${o.copies} copy</p>
-      <img src="${src}" alt="Payment screenshot">
-      <p class="small">Screenshot me amount aur dukaan ka naam/UPI mila kar dekho, phir confirm karo.</p>`;
-  } catch (e) { $("payModalBody").innerHTML = '<p class="demo">Screenshot nahi khula: ' + esc(e.message) + '</p>'; }
+      <img src="${esc(src)}" alt="Payment screenshot">
+      <p class="small">Screenshot me amount aur dukaan ka UPI mila kar dekho, phir confirm karo.</p>`;
+  } catch (e) { $("payModalBody").innerHTML = '<p class="demo">Screenshot nahi khula: ' + esc(e.message) + "</p>"; }
 };
 $("payConfirmBtn").onclick = async () => {
   if (payIndex == null) return;
   current[payIndex].payment_status = "paid";
-  try { await persist(current[payIndex]); closePay(); load(); alert("✅ Payment confirm ho gaya — Paid lag gaya"); }
+  try { await persist(current[payIndex]); closePay(); render(); alert("✅ Payment confirm — Paid lag gaya"); }
   catch (e) { alert("Save nahi hua: " + e.message); }
 };
 window.markCash = async i => {
   current[i].payment_status = "cash";
-  try { await persist(current[i]); load(); } catch (e) { alert("Save nahi hua: " + e.message); }
+  try { await persist(current[i]); render(); } catch (e) { alert("Save nahi hua: " + e.message); }
 };
-$("refreshBtn").onclick = load;
-load();
+if (sessionStorage.getItem("selfprint_access_token") || (!SUPABASE_ON && currentShop())) afterLogin();
+addEyeIcons();
 </script></body></html>

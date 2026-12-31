@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Password Reset Request — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<header><h1>🔑 Password Bhool Gaye?</h1><p>Admin ko reset request bhejo — sabke liye bilkul FREE</p></header>
+<div class="wrap" style="max-width:560px"><div id="demo"></div>
+<form class="panel" id="resetForm">
+<p>Dukaan ka password bhool gaye ho to ye form bhar do. Admin pehchan pakki karke naya temporary password dega. <b>Purana password koi nahi dekh sakta</b> — suraksha ke liye.</p>
+<label>Dukaan ka naam *</label><input id="shopName" required maxlength="80" placeholder="Jaise: XYZ Cyber Cafe">
+<label>Owner ka naam *</label><input id="ownerName" required maxlength="80" placeholder="Jaise: XYZ">
+<label>Account wala email *</label><input id="email" type="email" required placeholder="jaise xyz@example.com">
+<label>Mobile number * (10 digit)</label><input id="mobile" inputmode="numeric" required maxlength="13" placeholder="9876543210">
+<label>Wajah (chaaho to)</label><textarea id="reason" rows="2" maxlength="300" placeholder="Jaise: password yaad nahi aa raha"></textarea>
+<p><button class="btn" type="submit" style="width:100%">📨 Reset request bhejo</button></p>
+<p class="small">Yaad aa gaya? <a href="dashboard.html"><b>Login karo</b></a></p>
+</form>
+<div class="panel" id="done" hidden></div>
+</div><footer><a href="index.html">← SelfPrint home</a></footer>
+<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script>
+demoBanner($("demo"));
+$("resetForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const mobile = $("mobile").value.replace(/[\s+]/g, "").replace(/^91/, "");
+  if (!validMobile(mobile)) return alert("Mobile number sahi 10 digit ka daalo");
+  const req = { shop_name: $("shopName").value.trim(), owner_name: $("ownerName").value.trim(),
+    email: $("email").value.trim().toLowerCase(), mobile, reason: $("reason").value.trim(), status: "pending" };
+  try {
+    if (SUPABASE_ON) {
+      const r = await fetch(CFG.supabaseUrl + "/rest/v1/reset_requests", { method: "POST",
+        headers: { apikey: CFG.supabaseAnonKey, Authorization: "Bearer " + CFG.supabaseAnonKey,
+          "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(req) });
+      if (!r.ok) throw new Error("Request nahi gayi (" + r.status + ")");
+    } else {
+      const all = JSON.parse(localStorage.getItem("selfprint_reset_requests") || "[]");
+      all.unshift({ ...req, id: "demo-" + Date.now(), created_at: new Date().toISOString() });
+      localStorage.setItem("selfprint_reset_requests", JSON.stringify(all));
+    }
+    $("resetForm").hidden = true; $("done").hidden = false;
+    $("done").innerHTML = `<h2>✅ Request admin ko mil gayi!</h2>
+      <p>Admin pehchan pakki karke aapko naya temporary password dega.</p>
+      <p>Us password se <a href="dashboard.html">login</a> karte hi aapko <b>apna naya password set karna hoga</b>, tabhi dashboard khulega.</p>`;
+  } catch (err) { alert(err.message); }
+});
+</script></body></html>
