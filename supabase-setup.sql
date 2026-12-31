@@ -115,3 +115,8 @@ begin
      where id = o.id;
   end loop;
 end $$;
+
+-- Table grants (31 Dec 2026 test me pata chala: bina iske customer order 401 deta hai)
+grant insert on public.orders to anon;
+grant select, insert, update, delete on public.shops to authenticated;
+grant select, insert, update, delete on public.orders to authenticated;

@@ -42,9 +42,9 @@ async function sbUploadFile(path, file) {
 }
 async function sbInsertOrder(order) {
   const r = await fetch(`${CFG.supabaseUrl}/rest/v1/orders`,
-    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json", Prefer: "return=representation" }), body: JSON.stringify(order) });
+    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json", Prefer: "return=minimal" }), body: JSON.stringify(order) });
   if (!r.ok) throw new Error("Order save fail: " + r.status + " " + await r.text());
-  return (await r.json())[0];
+  return order; // customer ko order wapas padhne ki permission nahi (RLS), tracking token hi pehchan hai
 }
 async function sbListOrders() {
   const r = await fetch(`${CFG.supabaseUrl}/rest/v1/orders?order=created_at.desc&limit=100`,
