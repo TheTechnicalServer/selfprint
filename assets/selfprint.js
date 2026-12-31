@@ -184,7 +184,7 @@ async function sbAdminResetPassword(shopId, tempPassword) {
   // Edge Function admin ke paas service key se password badalta hai — purana password kabhi nahi dikhta.
   const r = await fetch(`${CFG.supabaseUrl}/functions/v1/admin-reset-password`,
     { method: "POST", headers: sbHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ shop_id: shopId, temp_password: tempPassword }) });
+      body: JSON.stringify({ shop_id: shopId, new_password: tempPassword }) });
   if (!r.ok) throw new Error("Reset function nahi chala (" + r.status + "). Admin ko pehle Edge Function deploy karna hai. " + (await r.text()).slice(0, 200));
   return r.json().catch(() => ({}));
 }
