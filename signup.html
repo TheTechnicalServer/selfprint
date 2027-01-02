@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dukaan Account Banao — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<meta name="robots" content="noindex,nofollow">
+<title>Dukaan Account Banao — SelfPrint</title><link rel="stylesheet" href="assets/style.css?v=20270102b"></head><body>
 <header><h1>🏪 Dukaan Account</h1><p>Apni dukaan SelfPrint par set karo</p></header>
 <div class="wrap"><div id="demo"></div>
 <div class="free">🎉 Sabke liye bilkul FREE — koi charge nahi lagega!</div>
 
-<form class="card" id="signupForm">
+<form class="card" id="signupForm" method="post">
 <label>Shopkeeper ka naam *</label><input id="ownerName" required maxlength="80" placeholder="Jaise: XYZ">
 <label>Dukaan ka naam *</label><input id="shopName" required maxlength="80" placeholder="Jaise: XYZ Cyber Cafe">
 <label>Email *</label><input id="email" type="email" required autocomplete="email">
@@ -15,17 +16,19 @@
 <div><label>B&amp;W rate (₹/page)</label><input id="rateBw" type="number" min="0" value="5"></div>
 <div><label>Colour rate (₹/page)</label><input id="rateColour" type="number" min="0" value="10"></div>
 </div>
+<div style="display:none" aria-hidden="true"><label>Ye khaali chhodo</label><input id="spHpCheck" name="sp_hp_check" tabindex="-1" autocomplete="off"></div>
 <label>UPI ID (customer ke paise isi par aayenge)</label><input id="upiId" placeholder="jaise xyz@okhdfcbank">
 <p><button class="btn" type="submit" style="width:100%">✅ Account banao</button></p>
 <p class="small">Password surakshit system (Supabase Auth) me rehta hai — hamari table me plain password kabhi save nahi hota. Pehle se account hai? <a href="dashboard.html">Login karo</a> · <a href="reset.html">Password bhool gaye?</a></p>
 </form>
 <div class="card" id="done" hidden></div>
 </div><footer><a href="index.html">← SelfPrint home</a></footer>
-<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script src="config.js?v=20270102b"></script><script src="assets/selfprint.js?v=20270102b"></script>
 <script>
 demoBanner($("demo"));
 $("signupForm").addEventListener("submit", async e => {
   e.preventDefault();
+  if (honeypotFilled("spHpCheck")) return;   // bot: account banaye bina chup-chaap roko
   const mobile = $("mobile").value.replace(/[\s+]/g, "").replace(/^91/, "");
   if (!validMobile(mobile)) return alert("Mobile number sahi 10 digit ka daalo");
   if ($("password").value.length < 8) return alert("Password kam se kam 8 akshar ka rakho");

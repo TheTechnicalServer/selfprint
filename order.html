@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Print Order — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<title>Print Order — SelfPrint</title><link rel="stylesheet" href="assets/style.css?v=20270102b"></head><body>
 <header><h1>🖨️ Print Order</h1><p id="shopLine">File bhejo, counter se print le jao</p></header>
 <div class="wrap"><div id="demo"></div>
 <div class="free">✅ SelfPrint bilkul FREE hai — sirf print ke paise dukaan ko dene hain</div>
@@ -20,7 +20,7 @@
     <input type="file" id="files" accept=".pdf,image/jpeg,image/png,image/webp" multiple>
     <p style="margin:12px 0 0">
       <label class="btn dark" for="cameraFile" style="display:inline-block;margin:0">📷 Camera se photo kheecho</label>
-      <input type="file" id="cameraFile" accept="image/*" capture="environment" hidden>
+      <input type="file" id="cameraFile" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
     </p>
     <p class="small">Camera wali photo bhi file list me jud jayegi (photo = 1 page). Ek-ek karke kitni bhi photo jod sakte ho.</p>
     <div id="preview" class="small"></div>
@@ -34,7 +34,7 @@
         <input type="file" id="idFront" accept="image/jpeg,image/png,image/webp">
         <p style="margin:10px 0 0">
           <label class="btn dark btn-small" for="idFrontCam" style="display:inline-block;margin:0">📷 Camera</label>
-          <input type="file" id="idFrontCam" accept="image/*" capture="environment" hidden>
+          <input type="file" id="idFrontCam" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
           <button type="button" class="btn btn-small" id="rotFront">🔄 Ghumao</button>
         </p>
         <div id="idFrontInfo" class="small"></div>
@@ -44,7 +44,7 @@
         <input type="file" id="idBack" accept="image/jpeg,image/png,image/webp">
         <p style="margin:10px 0 0">
           <label class="btn dark btn-small" for="idBackCam" style="display:inline-block;margin:0">📷 Camera</label>
-          <input type="file" id="idBackCam" accept="image/*" capture="environment" hidden>
+          <input type="file" id="idBackCam" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
           <button type="button" class="btn btn-small" id="rotBack">🔄 Ghumao</button>
         </p>
         <div id="idBackInfo" class="small"></div>
@@ -108,7 +108,7 @@
 <div class="card" id="done" hidden></div>
 </div><footer><a href="index.html">← SelfPrint home</a></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script src="config.js?v=20270102b"></script><script src="assets/selfprint.js?v=20270102b"></script>
 <script>
 demoBanner($("demo"));
 let shopSlug = new URLSearchParams(location.search).get("shop") || CFG.shopId;
@@ -117,6 +117,30 @@ let pickedFiles = [];          // normal mode ki file list (upload + camera dono
 let idFront = { file: null, rot: 0 }, idBack = { file: null, rot: 0 };
 let idFile = null, idPreviewUrl = null, idSeq = 0;
 const isIdMode = () => $("modeId").checked;
+
+// ---- File validation sakht: sirf PDF/JPG/JPEG/PNG/WebP.
+// SVG, GIF, HTML, EXE, BAT jaise file har jagah band hain (ID-card photo me bhi).
+// Extension aur file ka asli type (MIME) dono milne chahiye.
+const FILE_MIME = { pdf: ["application/pdf"], jpg: ["image/jpeg", "image/jpg"],
+  jpeg: ["image/jpeg", "image/jpg"], png: ["image/png"], webp: ["image/webp"] };
+function fileError(f, { photoOnly = false, maxMb = (CFG.maxFileMb || 20) } = {}) {
+  const m = String(f.name || "").match(/\.([a-z0-9]+)$/i);
+  const ext = m ? m[1].toLowerCase() : "";
+  const allowed = photoOnly ? ["jpg", "jpeg", "png", "webp"] : ["pdf", "jpg", "jpeg", "png", "webp"];
+  if (!allowed.includes(ext))
+    return f.name + " — ye file nahi chalegi. Sirf " +
+      (photoOnly ? "photo (JPG, PNG ya WebP)" : "PDF ya photo (JPG, PNG, WebP)") +
+      " bhejo. SVG, GIF, HTML, EXE, BAT jaise file suraksha ke liye band hain.";
+  const mime = String(f.type || "").toLowerCase();
+  if (mime && !FILE_MIME[ext].includes(mime))
+    return f.name + " — file ka type sahi nahi lag raha. Sirf asli " +
+      (photoOnly ? "photo (JPG, PNG ya WebP)" : "PDF ya photo (JPG, PNG, WebP)") + " bhejo.";
+  if (f.size > maxMb * 1048576)
+    return f.name + " (" + (f.size / 1048576).toFixed(1) + " MB) — " + maxMb +
+      " MB se badi file nahi chalegi. Chhoti file bhejo, ya photo ko compress karke bhejo.";
+  return null;
+}
+
 
 // __PARSE_START__
 // Page range samjho: "2-5" = 4 page, "1,3,5-8" = 6 page. Galat ho to Hindi error phenko.
@@ -191,7 +215,7 @@ function refresh() {
     if (shop) { setCurrentShop(shop); s = settings(); $("shopLine").textContent = s.shopName + " — file bhejo, counter se print le jao"; refresh(); }
   } else if (!SUPABASE_ON) {
     const acc = demoAccounts().find(a => a.slug === shopSlug);
-    if (acc) { s = { shopName: acc.shop_name, rateBw: acc.rate_bw, rateColour: acc.rate_colour, upiId: acc.upi_id };
+    if (acc) { s = { shopName: acc.shop_name, rateBw: num(acc.rate_bw), rateColour: num(acc.rate_colour), upiId: acc.upi_id };
       $("shopLine").textContent = s.shopName + " — file bhejo, counter se print le jao"; refresh(); }
   }
 })();
@@ -248,11 +272,20 @@ $("preview").addEventListener("click", e => {
   pickedFiles.splice(Number(b.dataset.remove), 1);
   renderFileList();
 });
-$("files").addEventListener("change", () => { pickedFiles = [...$("files").files]; renderFileList(); });
+$("files").addEventListener("change", () => {
+  const chosen = [...$("files").files];
+  const bad = chosen.map(f => fileError(f)).filter(Boolean);
+  if (bad.length) alert(bad.join("\n"));
+  pickedFiles = chosen.filter(f => !fileError(f)).slice(0, CFG.maxFiles || 10);
+  if (chosen.length > (CFG.maxFiles || 10)) alert("Zyada se zyada " + (CFG.maxFiles || 10) + " file — pehli " + (CFG.maxFiles || 10) + " rakhi hain");
+  renderFileList();
+});
 $("cameraFile").addEventListener("change", () => {
   const f = $("cameraFile").files[0];
   $("cameraFile").value = "";               // taaki agli photo bhi jud sake
   if (!f) return;
+  const camErr = fileError(f, { photoOnly: true });
+  if (camErr) return alert(camErr);
   if (pickedFiles.length >= (CFG.maxFiles || 10)) return alert("Zyada se zyada 10 file — pehle koi file hatao");
   pickedFiles.push(f);
   renderFileList();
@@ -335,9 +368,8 @@ async function buildIdCard() {
 }
 function setIdPhoto(side, file) {
   if (!file) return;
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !file.type.startsWith("image/"))
-    return alert("ID card ke liye sirf photo chalegi (JPG/PNG)");
-  if (file.size > (CFG.maxFileMb || 20) * 1048576) return alert("Photo 20 MB se badi hai");
+  const err = fileError(file, { photoOnly: true });
+  if (err) return alert("ID card photo: " + err);
   side.file = file; side.rot = 0;
   buildIdCard();
 }
@@ -350,6 +382,10 @@ $("rotBack").addEventListener("click", () => { if (!idBack.file) return alert("P
 
 $("payShot").addEventListener("change", () => {
   const f = $("payShot").files[0];
+  if (f) {
+    const err = fileError(f, { photoOnly: true, maxMb: 10 });
+    if (err) { alert("Payment screenshot: " + err); $("payShot").value = ""; $("payPreview").innerHTML = ""; return; }
+  }
   $("payPreview").innerHTML = f ? `<img class="shot-preview" src="${URL.createObjectURL(f)}" alt="Payment screenshot"><p class="small">✅ Screenshot lag gaya: ${esc(f.name)}</p>` : "";
 });
 applyMode();
@@ -364,8 +400,8 @@ $("orderForm").addEventListener("submit", async e => {
   if (!fs.length) return alert("Pehle file chuno ya camera se photo kheecho");
   if (fs.length > (CFG.maxFiles || 10)) return alert("Zyada se zyada 10 file");
   for (const f of fs) {
-    if (f.size > (CFG.maxFileMb || 20) * 1048576) return alert(f.name + " 20 MB se badi hai");
-    if (!/(pdf|jpeg|png|webp)$/.test(f.type)) return alert(f.name + " — sirf PDF ya photo chalega");
+    const err = fileError(f);
+    if (err) return alert(err);
   }
   const c = refresh();
   if (c.eff.error) { $("pageRange").focus(); return alert(c.eff.error); }
@@ -385,8 +421,8 @@ $("orderForm").addEventListener("submit", async e => {
   };
   const shot = $("payShot").files[0];
   if (shot) {
-    if (!/^image\/(jpeg|png|webp)$/.test(shot.type)) return alert("Payment screenshot sirf photo (JPG/PNG) chalega");
-    if (shot.size > 10 * 1048576) return alert("Payment screenshot 10 MB se bada hai");
+    const shotErr = fileError(shot, { photoOnly: true, maxMb: 10 });
+    if (shotErr) return alert("Payment screenshot: " + shotErr);
   }
   $("submitBtn").disabled = true; $("submitBtn").textContent = "Bhej rahe hain…";
   try {
@@ -420,7 +456,7 @@ $("orderForm").addEventListener("submit", async e => {
       <p>Order ID / Number:</p>
       <p><b style="font-size:34px;letter-spacing:2px">${esc(token.slice(0, 6).toUpperCase())}</b></p>
       <p>Counter par ye Order ID batao${order.customer_name ? ` (naam: <b>${esc(order.customer_name)}</b>)` : ""}.</p>
-      <p>Kul: <b>₹${c.total}</b>${c.eff.range ? ` · Page ${esc(c.eff.range.normalized)} (${c.eff.count} page)` : ""}${idMode ? " · ID Card A4, 1 page" : ""}</p>
+      <p>Kul: <b>₹${num(c.total)}</b>${c.eff.range ? ` · Page ${esc(c.eff.range.normalized)} (${num(c.eff.count)} page)` : ""}${idMode ? " · ID Card A4, 1 page" : ""}</p>
       ${shot ? '<p>💰 Payment screenshot dukaan ko mil gaya hai — dukaan dekh kar confirm kar degi.</p>'
              : '<p>⏳ Payment screenshot nahi bheja — payment karke counter par screenshot dikha do, tabhi payment confirm hoga.</p>'}
       <div class="track-box">

@@ -2,6 +2,7 @@
 const CFG = window.SELFPRINT_CONFIG || {};
 const SUPABASE_ON = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
 const $ = id => document.getElementById(id);
+const num = v => Number(v) || 0;   // number render: hamesha Number() se, taaki galat data HTML na bane
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function settings() {
@@ -180,17 +181,66 @@ async function sbChangePassword(newPassword) {
     body: JSON.stringify({ password: newPassword }) });
   if (!r.ok) throw new Error("Password nahi badla: " + (await r.text()).slice(0, 200));
 }
-async function sbAdminResetPassword(shopId, tempPassword) {
-  // Edge Function admin ke paas service key se password badalta hai — purana password kabhi nahi dikhta.
-  const r = await fetch(`${CFG.supabaseUrl}/functions/v1/admin-reset-password`,
-    { method: "POST", headers: sbHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ shop_id: shopId, new_password: tempPassword }) });
-  if (!r.ok) throw new Error("Reset function nahi chala (" + r.status + "). Admin ko pehle Edge Function deploy karna hai. " + (await r.text()).slice(0, 200));
-  return r.json().catch(() => ({}));
+
+// ---- Login cooldown (OTP rate-limit siddhant): galat try par account LOCK nahi hota,
+// sirf is browser me badhta cooldown lagta hai — 5 galat try ke baad 60 second,
+// uske baad bhi galat ho to 5 minute. Sahi login par counter saaf ho jata hai.
+function loginGuard() {
+  try { return JSON.parse(localStorage.getItem("selfprint_login_guard") || "{}"); } catch (e) { return {}; }
 }
+function loginCooldownLeft() {   // bache hue second, 0 = ab try kar sakte ho
+  const until = Number(loginGuard().until || 0);
+  return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+}
+function recordLoginFail() {     // cooldown second wapas deta hai (0 = abhi cooldown nahi)
+  const g = loginGuard();
+  g.fails = Number(g.fails || 0) + 1;
+  let wait = 0;
+  if (g.fails === 5) wait = 60;          // 5 galat try ke baad 60 second
+  else if (g.fails > 5) wait = 300;      // phir bhi galat to 5 minute
+  if (wait) g.until = Date.now() + wait * 1000;
+  localStorage.setItem("selfprint_login_guard", JSON.stringify(g));
+  return wait;
+}
+function recordLoginSuccess() { localStorage.removeItem("selfprint_login_guard"); }
+
+// ---- Reset request rate-limit: ek email/mobile se 1 ghante me max 3 request (client-side).
+// Email/mobile plain save nahi hote, sirf unka hash rehta hai.
+async function resetGuardKeys(email, mobile) {
+  return [await sha256("email:" + String(email).trim().toLowerCase()),
+          await sha256("mobile:" + String(mobile).replace(/[\s+]/g, "").replace(/^91/, ""))];
+}
+function resetGuardList() {
+  const hourAgo = Date.now() - 3600e3;
+  try {
+    return JSON.parse(localStorage.getItem("selfprint_reset_guard") || "[]")
+      .filter(r => r && Number(r.ts) > hourAgo);
+  } catch (e) { return []; }
+}
+async function resetRateLimited(email, mobile) {   // true = is ghante me 3 ho chuki hain
+  const keys = await resetGuardKeys(email, mobile);
+  const mine = resetGuardList().filter(r => keys.includes(r.emailKey) || keys.includes(r.mobileKey));
+  return mine.length >= 3;
+}
+async function recordResetRequest(email, mobile) {
+  const [emailKey, mobileKey] = await resetGuardKeys(email, mobile);
+  const list = resetGuardList();
+  list.push({ emailKey, mobileKey, ts: Date.now() });
+  localStorage.setItem("selfprint_reset_guard", JSON.stringify(list));
+}
+
+// ---- Honeypot: insaan ko dikhai nahi deta, bot bhar deta hai. Bhara mile to request chup-chaap roko.
+function honeypotFilled(id) {
+  const el = document.getElementById(id);
+  return !!(el && el.value.trim());
+}
+
 function logoutAll() {
   localStorage.removeItem("selfprint_current_shop");
+  localStorage.removeItem("selfprint_settings");
+  localStorage.removeItem("selfprint_pending_shop");
   sessionStorage.removeItem("selfprint_access_token");
+  sessionStorage.removeItem("selfprint_login_email");
 }
 
 // ---- Print Program (.bat) generation: bina Python/CMD jhanjhat ----
@@ -437,12 +487,14 @@ while ($true) {
   }
 }
 `;
+  // Replacer function zaroori hai: seedhi string dene par password ke $& $' $$
+  // jaise hisse replace ke khaas matlab me badal jate aur password bigad jata.
   const filled = ps
-    .replace("__EMAIL__", psQuote(email))
-    .replace("__PASSWORD__", psQuote(password))
-    .replace("__SHOPID__", psQuote(shopId))
-    .replace("__SBURL__", psQuote(CFG.supabaseUrl || ""))
-    .replace("__ANONKEY__", psQuote(CFG.supabaseAnonKey || ""));
+    .replace("__EMAIL__", () => psQuote(email))
+    .replace("__PASSWORD__", () => psQuote(password))
+    .replace("__SHOPID__", () => psQuote(shopId))
+    .replace("__SBURL__", () => psQuote(CFG.supabaseUrl || ""))
+    .replace("__ANONKEY__", () => psQuote(CFG.supabaseAnonKey || ""));
   const marker = "#__SELFPRINT_PS_START__#";
   const bat = [
     "@echo off",

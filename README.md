@@ -9,8 +9,7 @@ print karti hai, aur **Finish dabate hi customer ki file auto-delete** ho jati h
 - `order.html` — customer order page (file upload, rate se total, UPI)
 - `signup.html` — shopkeeper account (naam, dukaan, email, mobile, password, rate, UPI)
 - `dashboard.html` — dukaan dashboard PRO (sidebar: overview, orders, date-wise payments, notifications, print program, settings; naam/mobile lock)
-- Admin dashboard ek hi hai: https://thetechnicalserver.github.io/zdmin/ (sab dukaan info, orders, date-wise payment, bulk/selected notification, password reset)
-- `reset.html` — password reset request form (admin ko milta hai)
+- `reset.html` — password reset request form (request team ko milti hai, team registered number/email par sampark karti hai)
 - `track.html` — customer order status (tracking token se)
 - `poster.html` — counter par lagane wala bada QR poster (print karo)
 - `config.js` — **saari setting sirf is file me** (code shift karna ho to bas ye badlo)
@@ -31,9 +30,9 @@ File ka public link kabhi nahi — private bucket + signed URL.
 
 
 ## PRO features (31 Dec 2026)
-Sabke liye bilkul FREE, koi charge nahi. Admin dashboard left sidebar
+Sabke liye bilkul FREE, koi charge nahi. Dashboard left sidebar
 section-wise, dukaan ko bulk/selected notification, date-wise payment
-(aaj/7 din/1 month/custom), admin se temporary password reset (purana
+(aaj/7 din/1 month/custom), team se temporary password reset (purana
 password kabhi nahi dikhta, dukaan ko naya password set karne par hi
 dashboard khulta hai), password eye icon har jagah, owner naam + mobile
 lock, PDF page auto-count, page range, camera photo, ID card A4 layout,

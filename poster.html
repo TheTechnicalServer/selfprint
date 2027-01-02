@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QR Poster — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<meta name="robots" content="noindex,nofollow">
+<title>QR Poster — SelfPrint</title><link rel="stylesheet" href="assets/style.css?v=20270102b"></head><body>
 <div class="wrap" style="text-align:center">
 <section class="card" style="padding:32px">
 <h1 style="font-size:40px;margin:0">🖨️ SelfPrint</h1>
@@ -13,7 +14,7 @@
 </section>
 <p class="noprint"><button class="btn" onclick="print()">🧾 Poster print karo</button></p>
 </div>
-<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script src="config.js?v=20270102b"></script><script src="assets/selfprint.js?v=20270102b"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
 const s = settings();
@@ -21,8 +22,8 @@ const shopSlug = new URLSearchParams(location.search).get("shop") || (currentSho
 const orderUrl = new URL("order.html" + (shopSlug ? "?shop=" + shopSlug : ""), location.href).href;
 $("shopLine").textContent = s.shopName;
 $("urlText").textContent = orderUrl;
-$("rateBw").textContent = "₹" + s.rateBw + "/page";
-$("rateColour").textContent = "₹" + s.rateColour + "/page";
+$("rateBw").textContent = "₹" + num(s.rateBw) + "/page";
+$("rateColour").textContent = "₹" + num(s.rateColour) + "/page";
 try { new QRCode($("qr"), { text: orderUrl, width: 280, height: 280 }); }
 catch (e) { $("qr").innerHTML = "<p class='demo'>QR nahi bana (internet band?) — customer upar wala address phone me likhe.</p>"; }
 </script></body></html>

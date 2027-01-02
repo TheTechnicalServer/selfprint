@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Order Status — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<meta name="robots" content="noindex,nofollow">
+<title>Order Status — SelfPrint</title><link rel="stylesheet" href="assets/style.css?v=20270102b"></head><body>
 <header><h1>📦 Order Status</h1><p>Apna print order kahan pahuncha, dekho</p></header>
 <div class="wrap" style="max-width:560px"><div id="demo"></div>
 <section class="panel">
@@ -11,7 +12,7 @@
 <p class="small">Status nahi dikhe to counter par apna Order ID batao — dukaan wahi se bata degi. Print ke baad aapki file delete kar di jati hai 🔒</p>
 </section></div>
 <footer><a href="index.html">← SelfPrint home</a></footer>
-<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script src="config.js?v=20270102b"></script><script src="assets/selfprint.js?v=20270102b"></script>
 <script>
 demoBanner($("demo"));
 const statusText = { new: "🆕 Order mil gaya hai — dukaan print karegi", printing: "🖨️ Print ho raha hai",
@@ -37,7 +38,7 @@ async function check() {
     }
     $("result").innerHTML = o
       ? `<div class="free" style="font-size:20px">${esc(statusText[o.status] || o.status)}</div>
-         <p>Order ID: <b>${esc(token.slice(0, 6).toUpperCase())}</b> · Amount: <b>₹${o.amount}</b> ·
+         <p>Order ID: <b>${esc(token.slice(0, 6).toUpperCase())}</b> · Amount: <b>₹${num(o.amount)}</b> ·
          Payment: <b>${o.payment_status === "paid" ? "✅ Paid" : o.payment_status === "cash" ? "✅ Cash" : "⏳ Baki"}</b></p>`
       : '<div class="demo">Order nahi mila — tracking number sahi daalo, ya counter par Order ID batao.</div>';
   } catch (e) { $("result").innerHTML = '<div class="demo">Status nahi khula: ' + esc(e.message) + "</div>"; }

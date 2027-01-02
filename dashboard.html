@@ -1,21 +1,24 @@
 <!DOCTYPE html>
 <html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dukaan Dashboard — SelfPrint</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<meta name="robots" content="noindex,nofollow">
+<title>Dukaan Dashboard — SelfPrint</title><link rel="stylesheet" href="assets/style.css?v=20270102b"></head><body>
 <div id="loginWrap" class="wrap" style="max-width:520px">
 <header style="border-radius:0 0 18px 18px"><h1>🏪 Dukaan Dashboard</h1><p>SelfPrint — sabke liye bilkul FREE, koi charge nahi</p></header>
 <div id="demo"></div>
 <section class="panel"><h2>Dukaan login</h2>
-<label>Email</label><input id="email" type="email" autocomplete="username" placeholder="jaise xyz@example.com">
-<label>Password</label><input id="password" type="password" autocomplete="current-password">
-<p><button class="btn" id="loginBtn" style="width:100%">Login karo</button></p>
+<form id="loginForm" method="post">
+<div class="err" id="loginMsg" hidden></div>
+<label>Email</label><input id="email" type="email" autocomplete="username" required placeholder="jaise xyz@example.com">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" required>
+<p><button class="btn" id="loginBtn" type="submit" style="width:100%">Login karo</button></p>
+</form>
 <p class="small">Account nahi hai? <a href="signup.html"><b>Dukaan account banao</b></a> · <a href="reset.html"><b>Password bhool gaye?</b></a></p>
-<p class="small">Admin ho? <a href="https://thetechnicalserver.github.io/zdmin/">Admin dashboard (zdmin)</a></p>
 </section></div>
 
 <div id="mustWrap" class="wrap" style="max-width:520px" hidden>
 <header style="border-radius:0 0 18px 18px"><h1>🔑 Naya Password Set Karo</h1></header>
 <section class="panel">
-<p>Admin ne aapka password reset kiya hai. Suraksha ke liye <b>apna naya password set karne ke baad hi</b> dashboard khulega.</p>
+<p>Aapka password reset kiya gaya hai. Suraksha ke liye <b>apna naya password set karne ke baad hi</b> dashboard khulega.</p>
 <label>Naya password (kam se kam 8 akshar)</label><input id="mustPw1" type="password" autocomplete="new-password">
 <label>Naya password dobara likho</label><input id="mustPw2" type="password" autocomplete="new-password">
 <p><button class="btn green" id="mustBtn" style="width:100%">✅ Naya password set karke dashboard kholo</button></p>
@@ -74,7 +77,7 @@
     </div>
   </section>
   <section data-panel="notifs" hidden>
-    <div class="panel"><h2>🔔 Admin ki Notifications</h2><div id="notifList"></div></div>
+    <div class="panel"><h2>🔔 Notifications</h2><div id="notifList"></div></div>
   </section>
   <section data-panel="printprog" hidden>
     <div class="panel"><h2>🖨️ Auto Print Program — Windows PC</h2>
@@ -102,7 +105,7 @@
         <div><label>Owner ka naam 🔒 (badal nahi sakta)</label><input id="setOwner" class="locked" disabled></div>
         <div><label>Mobile number 🔒 (badal nahi sakta)</label><input id="setMobile" class="locked" disabled></div>
       </div>
-      <p class="small">Naam aur mobile suraksha ke liye lock hain. Galat ho to admin se sampark karo.</p>
+      <p class="small">Naam aur mobile suraksha ke liye lock hain. Galat ho to team se sampark karo.</p>
       <label>Dukaan ka naam</label><input id="setShop">
       <div class="row">
         <div><label>B&amp;W rate (₹/page)</label><input id="setBw" type="number" min="0"></div>
@@ -128,7 +131,7 @@
   </div>
 </div>
 
-<script src="config.js"></script><script src="assets/selfprint.js"></script>
+<script src="config.js?v=20270102b"></script><script src="assets/selfprint.js?v=20270102b"></script>
 <script>
 demoBanner($("demo")); demoBanner($("demo2"));
 let shop = null, current = [], notifs = [], payRange = "today";
@@ -143,17 +146,33 @@ document.querySelectorAll("#sideNav button").forEach(b => b.onclick = () => {
   $("secTitle").textContent = b.textContent.trim().replace(/\s+\d+$/, "");
   $("sidebar").classList.remove("open");
 });
+function showLogin(msg) {
+  $("app").hidden = true; $("mustWrap").hidden = true; $("loginWrap").hidden = false;
+  if (msg) { $("loginMsg").hidden = false; $("loginMsg").textContent = msg; }
+  addEyeIcons();
+}
 async function afterLogin() {
-  if (SUPABASE_ON) {
-    shop = await sbMyShop();
-    if (!shop) {
-      const pending = JSON.parse(localStorage.getItem("selfprint_pending_shop") || "null");
-      if (pending) { pending.owner_id = sbUid(); shop = await sbCreateShop(pending); localStorage.removeItem("selfprint_pending_shop"); }
-    }
-    if (shop) setCurrentShop(shop);
-  } else shop = currentShop();
-  if (!shop) return;
-  if (shop.must_change_password) { $("loginWrap").hidden = true; $("mustWrap").hidden = false; addEyeIcons(); return; }
+  try {
+    if (SUPABASE_ON) {
+      shop = await sbMyShop();
+      if (!shop) {
+        const pending = JSON.parse(localStorage.getItem("selfprint_pending_shop") || "null");
+        if (pending) { pending.owner_id = sbUid(); shop = await sbCreateShop(pending); localStorage.removeItem("selfprint_pending_shop"); }
+      }
+      if (shop) setCurrentShop(shop);
+    } else shop = currentShop();
+  } catch (e) {
+    // Token expire / session khatm: purana token saaf karke login form dikhao, dashboard band rakho.
+    sessionStorage.removeItem("selfprint_access_token");
+    shop = null;
+    showLogin("Login session khatm ho gaya hai — dobara email aur password daal kar login karo.");
+    return;
+  }
+  if (!shop) {
+    showLogin("Is account se koi dukaan judi nahi mili. Sahi email se login karo, ya naya dukaan account banao.");
+    return;
+  }
+  if (shop.must_change_password) { $("loginWrap").hidden = true; $("app").hidden = true; $("mustWrap").hidden = false; addEyeIcons(); return; }
   openApp();
 }
 function openApp() {
@@ -163,13 +182,30 @@ function openApp() {
   $("myLink").textContent = link; $("myPoster").href = "poster.html?shop=" + shop.slug;
   $("copyLink").onclick = () => navigator.clipboard.writeText(link).then(() => alert("Link copy ho gaya ✅"));
   $("setOwner").value = shop.owner_name || ""; $("setMobile").value = shop.mobile || "";
-  $("setShop").value = shop.shop_name || ""; $("setBw").value = shop.rate_bw ?? 5;
-  $("setColour").value = shop.rate_colour ?? 10; $("setUpi").value = shop.upi_id || "";
+  $("setShop").value = shop.shop_name || ""; $("setBw").value = num(shop.rate_bw ?? 5);
+  $("setColour").value = num(shop.rate_colour ?? 10); $("setUpi").value = shop.upi_id || "";
   const progEmail = shop.email || sessionStorage.getItem("selfprint_login_email") || "";
   $("progInfo").innerHTML = "File me apne aap bhara jayega — Email: <b>" + esc(progEmail || "login wala") + "</b> · Dukaan ID: <b>" + esc(shop.slug || shop.id) + "</b>";
   addEyeIcons(); load();
 }
-$("loginBtn").onclick = async () => {
+let cooldownTimer = null;
+function showCooldown() {
+  const left = loginCooldownLeft();
+  if (left > 0) {
+    $("loginBtn").disabled = true;
+    $("loginMsg").hidden = false;
+    $("loginMsg").textContent = "Bahut baar galat password pada hai. Suraksha ke liye " + left +
+      " second ruko, phir dobara koshish karo. Account band nahi hua hai.";
+    clearTimeout(cooldownTimer);
+    cooldownTimer = setTimeout(showCooldown, 1000);
+  } else {
+    $("loginBtn").disabled = false;
+    if ($("loginMsg").textContent.includes("galat password")) $("loginMsg").hidden = true;
+  }
+}
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (loginCooldownLeft() > 0) { showCooldown(); return; }
   try {
     if (SUPABASE_ON) { await sbLogin($("email").value.trim(), $("password").value); sessionStorage.setItem("selfprint_login_email", $("email").value.trim().toLowerCase()); }
     else {
@@ -177,9 +213,17 @@ $("loginBtn").onclick = async () => {
       if (!acc || acc.password_hash !== await sha256($("password").value)) throw new Error("Email/password galat hai");
       setCurrentShop(acc);
     }
-    await afterLogin();
-  } catch (e) { alert(e.message); }
-};
+  } catch (err) {
+    const wait = recordLoginFail();
+    if (wait > 0) showCooldown();
+    else alert(err.message);
+    return;
+  }
+  recordLoginSuccess();
+  $("loginMsg").hidden = true;
+  await afterLogin();
+});
+showCooldown();   // page khulte hi cooldown chal raha ho to button band + samay dikhao
 $("mustBtn").onclick = async () => {
   const p1 = $("mustPw1").value, p2 = $("mustPw2").value;
   if (p1.length < 8) return alert("Password kam se kam 8 akshar ka rakho");
@@ -220,7 +264,7 @@ function orderCard(o, i) {
     <span class="badge ${esc(o.status)}">${statusText[o.status] || esc(o.status)}</span> ${payBadge(o)}
     <b>${esc(o.customer_name || "XYZ")}</b> · Order ID: <b>${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b>
     <span class="small">· ${fmtDate(o.created_at)}</span><br>
-    ${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages} page · ${o.copies} copy · ${o.sides === "double" ? "Double side" : "Single side"} · ${esc(o.paper_size)} · <b>₹${o.amount}</b><br>
+    ${o.colour === "colour" ? "Colour" : "B&W"} · ${num(o.pages)} page · ${num(o.copies)} copy · ${o.sides === "double" ? "Double side" : "Single side"} · ${esc(o.paper_size)} · <b>₹${num(o.amount)}</b><br>
     <span class="small">${(o.file_names || []).map(esc).join(", ")}${o.note ? " · Note: " + esc(o.note) : ""}</span><br>
     ${(o.payment_screenshot || o.payment_screenshot_data) && o.payment_status !== "paid" ? `<button class="btn small violet" onclick="showPayment(${i})">💰 Payment screenshot dekho</button>` : ""}
     ${o.payment_status !== "paid" && o.payment_status !== "cash" ? `<button class="btn small green" onclick="markCash(${i})">💵 Cash mil gaya</button>` : ""}
@@ -246,10 +290,10 @@ function render() {
   const month = paymentStats(current, ...dateRange("month"));
   const pending = current.filter(o => o.status === "new").length;
   $("ovStats").innerHTML = `
-    <div class="stat red"><b>${today.count}</b><span>Aaj ke order</span></div>
-    <div class="stat green"><b>₹${today.paid + today.cash}</b><span>Aaj payment mila</span></div>
-    <div class="stat amber"><b>${pending}</b><span>Naye / pending order</span></div>
-    <div class="stat violet"><b>₹${month.paid + month.cash}</b><span>Is mahine payment</span></div>`;
+    <div class="stat red"><b>${num(today.count)}</b><span>Aaj ke order</span></div>
+    <div class="stat green"><b>₹${num(today.paid) + num(today.cash)}</b><span>Aaj payment mila</span></div>
+    <div class="stat amber"><b>${num(pending)}</b><span>Naye / pending order</span></div>
+    <div class="stat violet"><b>₹${num(month.paid) + num(month.cash)}</b><span>Is mahine payment</span></div>`;
   $("newPill").hidden = !pending; $("newPill").textContent = pending;
   $("ovOrders").innerHTML = current.slice(0, 5).map(orderCard).join("") || '<p class="small">Abhi koi order nahi hai.</p>';
   $("orders").innerHTML = current.length ? current.map(orderCard).join("") : '<p class="small">Abhi koi order nahi hai.</p>';
@@ -258,15 +302,15 @@ function render() {
 function renderPayments() {
   const st = paymentStats(current, ...dateRange(payRange, $("payFrom").value, $("payTo").value));
   $("payStats").innerHTML = `
-    <div class="stat red"><b>₹${st.total}</b><span>Kul amount (${st.count} order)</span></div>
-    <div class="stat green"><b>₹${st.paid}</b><span>UPI Paid</span></div>
-    <div class="stat violet"><b>₹${st.cash}</b><span>Cash mila</span></div>
-    <div class="stat amber"><b>₹${st.pending}</b><span>Payment baki</span></div>`;
+    <div class="stat red"><b>₹${num(st.total)}</b><span>Kul amount (${num(st.count)} order)</span></div>
+    <div class="stat green"><b>₹${num(st.paid)}</b><span>UPI Paid</span></div>
+    <div class="stat violet"><b>₹${num(st.cash)}</b><span>Cash mila</span></div>
+    <div class="stat amber"><b>₹${num(st.pending)}</b><span>Payment baki</span></div>`;
   $("payRows").innerHTML = st.list.map(o => `<tr><td>${fmtDay(o.created_at)}</td>
     <td><b>${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b></td>
     <td>${esc(o.customer_name || "XYZ")}</td>
-    <td>${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages}p × ${o.copies}</td>
-    <td><b>₹${o.amount}</b></td><td>${payBadge(o)}</td></tr>`).join("")
+    <td>${o.colour === "colour" ? "Colour" : "B&W"} · ${num(o.pages)}p × ${num(o.copies)}</td>
+    <td><b>₹${num(o.amount)}</b></td><td>${payBadge(o)}</td></tr>`).join("")
     || '<tr><td colspan="6">Is date me koi order nahi.</td></tr>';
 }
 document.querySelectorAll("#payFilters [data-range]").forEach(b => b.onclick = () => {
@@ -327,8 +371,8 @@ window.showPayment = async i => {
     const src = SUPABASE_ON ? await sbSignedUrl(o.payment_screenshot) : o.payment_screenshot_data;
     $("payModalBody").innerHTML = `
       <p>Order ID: <b style="font-size:24px;letter-spacing:2px">${esc((o.tracking_token || "").slice(0, 6).toUpperCase())}</b><br>
-      Customer: <b>${esc(o.customer_name || "XYZ")}</b> · Amount: <b>₹${o.amount}</b><br>
-      ${o.colour === "colour" ? "Colour" : "B&W"} · ${o.pages} page · ${o.copies} copy</p>
+      Customer: <b>${esc(o.customer_name || "XYZ")}</b> · Amount: <b>₹${num(o.amount)}</b><br>
+      ${o.colour === "colour" ? "Colour" : "B&W"} · ${num(o.pages)} page · ${num(o.copies)} copy</p>
       <img src="${esc(src)}" alt="Payment screenshot">
       <p class="small">Screenshot me amount aur dukaan ka UPI mila kar dekho, phir confirm karo.</p>`;
   } catch (e) { $("payModalBody").innerHTML = '<p class="demo">Screenshot nahi khula: ' + esc(e.message) + "</p>"; }
